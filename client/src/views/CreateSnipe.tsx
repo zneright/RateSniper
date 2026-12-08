@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Card, CardHeader, Field, Input, Segmented, Select } from '../components/ui';
 import { PAIRS, PAIR_BY_ID } from '../lib/pairs';
 import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/format';
-import type { Pair, Rate, Recipient, SnipeDraft } from '../lib/types';
+import type { Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
 
 const MAX_AMOUNT = 10_000;
 
@@ -46,7 +46,7 @@ export function CreateSnipe({
   rates,
   onCreate,
 }: {
-  rates: Record<Pair, Rate>;
+  rates: RateMap;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
 }) {
   const [form, setForm] = useState<FormState>({

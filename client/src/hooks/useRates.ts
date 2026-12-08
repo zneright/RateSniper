@@ -1,20 +1,43 @@
-import { useMemo, useState } from 'react';
-import { PAIRS } from '../lib/pairs';
-import type { Pair, Rate } from '../lib/types';
+import { useEffect, useState } from 'react';
+import { getRates } from '../lib/api';
+import type { RateMap } from '../lib/types';
 
-export type RateSource = 'indicative' | 'oracle' | 'cached';
+// live: every pair fresh from Reflector. stale: at least one pair is served
+// from cache. offline: our server is unreachable, showing the last values we had.
+export type FeedStatus = 'loading' | 'live' | 'stale' | 'offline';
 
-// Static indicative rates for now; the Reflector feed replaces this.
-export function useRates() {
-  const [updatedAt] = useState(() => new Date().toISOString());
+export function useRates(intervalMs = 30_000) {
+  const [rates, setRates] = useState<RateMap>({});
+  const [status, setStatus] = useState<FeedStatus>('loading');
+  const [oracleTime, setOracleTime] = useState<string | null>(null);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
 
-  const rates = useMemo(() => {
-    const map = {} as Record<Pair, Rate>;
-    for (const p of PAIRS) {
-      map[p.id] = { pair: p.id, value: p.indicative, updatedAt };
-    }
-    return map;
-  }, [updatedAt]);
+  useEffect(() => {
+    let cancelled = false;
 
-  return { rates, source: 'indicative' as RateSource, updatedAt, loading: false };
+    const load = async () => {
+      try {
+        const snap = await getRates();
+        if (cancelled) return;
+        const map: RateMap = {};
+        for (const r of snap.rates) map[r.pair] = r;
+        setRates(map);
+        setStatus(snap.stale ? 'stale' : 'live');
+        const times = snap.rates.map((r) => r.oracleTime).filter((t): t is string => !!t).sort();
+        setOracleTime(times.at(-1) ?? null);
+        setCheckedAt(snap.updatedAt);
+      } catch {
+        if (!cancelled) setStatus('offline');
+      }
+    };
+
+    load();
+    const id = window.setInterval(load, intervalMs);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [intervalMs]);
+
+  return { rates, status, oracleTime, checkedAt };
 }

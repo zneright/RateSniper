@@ -24,8 +24,22 @@ export interface Snipe {
 
 export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient'>;
 
+export type RateSource = 'reflector' | 'cache' | 'fallback';
+
 export interface Rate {
   pair: Pair;
   value: number;
+  source: RateSource;
+  network: 'testnet' | 'mainnet';
+  contractId: string;
+  oracleTime: string | null;
+  fetchedAt: string;
+}
+
+export type RateMap = Partial<Record<Pair, Rate>>;
+
+export interface RatesSnapshot {
+  rates: Rate[];
   updatedAt: string;
+  stale: boolean;
 }

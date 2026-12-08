@@ -14,7 +14,7 @@ import { Vault } from './views/Vault';
 export default function App() {
   const [view, go] = useHashView();
   const { status: apiStatus } = useHealth();
-  const { rates, source, updatedAt } = useRates();
+  const { rates, status: feedStatus, oracleTime } = useRates();
   const wallet = useWallet();
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
   const { snipes, create, simulate, pending } = useSnipes(wallet.address ?? 'local');
@@ -24,7 +24,7 @@ export default function App() {
   return (
     <div className="min-h-screen">
       <Header view={view} onNavigate={go} apiStatus={apiStatus} watchingCount={watchingCount} wallet={wallet} />
-      <RateStrip rates={rates} source={source} updatedAt={updatedAt} />
+      <RateStrip rates={rates} status={feedStatus} oracleTime={oracleTime} />
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {view === 'vault' && (

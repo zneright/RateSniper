@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Button, Card, CardHeader } from '../components/ui';
 import { PAIRS } from '../lib/pairs';
 import { formatAmount, formatPct, formatRate } from '../lib/format';
-import type { Pair, Rate, Snipe } from '../lib/types';
+import { explorerContractUrl } from '../lib/stellar';
+import type { RateMap, Snipe } from '../lib/types';
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -21,7 +22,7 @@ export function Vault({
   onNewSnipe,
 }: {
   account: ReactNode;
-  rates: Record<Pair, Rate>;
+  rates: RateMap;
   snipes: Snipe[];
   onNewSnipe: () => void;
 }) {
@@ -47,7 +48,7 @@ export function Vault({
       <Card>
         <CardHeader
           title="Markets"
-          description="Each snipe fires once its pair reaches the target rate."
+          description="Prices from the Reflector SEP-40 oracle. A snipe fires once its pair reaches the target."
           action={
             <Button size="sm" variant="primary" onClick={onNewSnipe}>
               New snipe
@@ -59,6 +60,7 @@ export function Vault({
             <thead>
               <tr className="border-b border-line text-left text-xs text-muted">
                 <th className="px-5 py-2.5 font-normal">Pair</th>
+                <th className="px-5 py-2.5 font-normal">Feed</th>
                 <th className="px-5 py-2.5 text-right font-normal">Rate</th>
                 <th className="px-5 py-2.5 text-right font-normal">Nearest target</th>
                 <th className="px-5 py-2.5 text-right font-normal">Gap</th>
@@ -67,7 +69,8 @@ export function Vault({
             </thead>
             <tbody>
               {PAIRS.map((p) => {
-                const rate = rates[p.id]?.value;
+                const r = rates[p.id];
+                const rate = r?.value;
                 const targets = watching.filter((s) => s.pair === p.id).map((s) => s.targetRate);
                 const nearest = targets.length ? Math.min(...targets) : undefined;
                 const gap = nearest !== undefined && rate ? ((nearest - rate) / rate) * 100 : undefined;
@@ -76,6 +79,22 @@ export function Vault({
                     <td className="px-5 py-3.5">
                       <div className="font-medium">{p.id}</div>
                       <div className="text-xs text-faint">{p.name}</div>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-muted">
+                      {r ? (
+                        <a
+                          href={explorerContractUrl(r.contractId, r.network)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:text-fg"
+                          title={r.contractId}
+                        >
+                          Reflector {r.network === 'mainnet' ? 'FX' : 'testnet'}
+                          {r.source !== 'reflector' && <span className="text-warn"> · {r.source}</span>}
+                        </a>
+                      ) : (
+                        <span className="text-faint">—</span>
+                      )}
                     </td>
                     <td className="num px-5 py-3.5 text-right text-base font-medium">
                       <span className="text-faint">{p.prefix}</span>

@@ -21,3 +21,22 @@ export interface Snipe {
   payoutRef?: string;
   error?: string;
 }
+
+export type RateSource = 'reflector' | 'cache' | 'fallback';
+
+export interface Rate {
+  pair: Pair;
+  value: number;
+  source: RateSource;
+  network: 'testnet' | 'mainnet';
+  contractId: string;
+  // when Reflector recorded the price (it updates every 5 minutes)
+  oracleTime: string | null;
+  fetchedAt: string;
+}
+
+export interface RatesSnapshot {
+  rates: Rate[];
+  updatedAt: string;
+  stale: boolean;
+}

@@ -7,8 +7,6 @@ export interface PairInfo {
   name: string;
   decimals: number;
   prefix: string;
-  // used until the oracle feed is wired in
-  indicative: number;
   banks: string[];
 }
 
@@ -20,7 +18,6 @@ export const PAIRS: PairInfo[] = [
     name: 'US Dollar → Philippine Peso',
     decimals: 3,
     prefix: '₱',
-    indicative: 58.742,
     banks: ['GCash', 'Maya', 'BDO', 'BPI', 'UnionBank', 'InstaPay QR'],
   },
   {
@@ -30,7 +27,6 @@ export const PAIRS: PairInfo[] = [
     name: 'US Dollar → Turkish Lira',
     decimals: 4,
     prefix: '₺',
-    indicative: 42.183,
     banks: ['Ziraat', 'Garanti BBVA', 'İş Bankası', 'Papara', 'TR QR'],
   },
   {
@@ -40,7 +36,6 @@ export const PAIRS: PairInfo[] = [
     name: 'Stellar Lumens → US Dollar',
     decimals: 4,
     prefix: '$',
-    indicative: 0.2841,
     banks: ['US ACH', 'Wire'],
   },
 ];

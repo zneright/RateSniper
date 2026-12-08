@@ -51,3 +51,6 @@ export async function fundWithFriendbot(address: string): Promise<'funded' | 'al
   if (res.status === 400 && /already|exist|funded/i.test(detail)) return 'already-funded';
   throw new Error(detail || `Friendbot returned ${res.status}`);
 }
+
+export const explorerContractUrl = (id: string, network: 'testnet' | 'mainnet' = 'testnet') =>
+  `https://stellar.expert/explorer/${network === 'mainnet' ? 'public' : 'testnet'}/contract/${id}`;

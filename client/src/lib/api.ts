@@ -1,3 +1,5 @@
+import type { RatesSnapshot } from './types';
+
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export class ApiError extends Error {
@@ -35,3 +37,5 @@ export interface Health {
 }
 
 export const getHealth = () => api<Health>('/api/health');
+
+export const getRates = () => api<RatesSnapshot>('/api/rates');
