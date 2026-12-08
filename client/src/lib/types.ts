@@ -1,10 +1,23 @@
 export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
 
-export type SnipeStatus = 'WATCHING' | 'EXECUTED' | 'FAILED';
+export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
   | { kind: 'bank'; bank: string; accountNumber: string; accountName: string };
+
+export interface PayoutReceipt {
+  provider: 'fystack' | 'stellar-testnet';
+  status: 'SUCCESS' | 'PENDING';
+  idempotencyKey: string;
+  reference: string;
+  asset: string;
+  amount: string;
+  destination: string;
+  txHash?: string;
+  explorerUrl?: string;
+  note?: string;
+}
 
 export interface Snipe {
   id: string;
@@ -15,10 +28,12 @@ export interface Snipe {
   recipient: Recipient;
   status: SnipeStatus;
   createdAt: string;
+  idempotencyKey: string;
+  triggeredBy?: 'oracle' | 'demo';
+  triggeredAt?: string;
   executedAt?: string;
   executedRate?: number;
-  txHash?: string;
-  payoutRef?: string;
+  payout?: PayoutReceipt;
   error?: string;
 }
 

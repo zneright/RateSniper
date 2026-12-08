@@ -61,6 +61,7 @@ export function CreateSnipe({
   });
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const info = PAIR_BY_ID[form.pair];
   const current = rates[form.pair]?.value;
@@ -93,8 +94,11 @@ export function CreateSnipe({
           };
 
     setSaving(true);
+    setSubmitError(null);
     try {
       await onCreate({ pair: form.pair, amount, targetRate: target, recipient });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Could not create the snipe');
     } finally {
       setSaving(false);
     }
@@ -276,6 +280,7 @@ export function CreateSnipe({
             <Button type="submit" variant="primary" className="w-full" loading={saving}>
               Create snipe
             </Button>
+            {submitError && <p className="mt-3 text-xs text-negative">{submitError}</p>}
             <p className="mt-3 text-xs leading-relaxed text-faint">
               Runs on our server, so it still fires if you close this tab. One payout per snipe.
             </p>

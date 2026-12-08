@@ -74,3 +74,21 @@ export function updateSnipe(
     return all[idx];
   });
 }
+
+// Compare-and-set on status. Returns undefined if the snipe isn't in `from`,
+// which is how the worker and the demo button avoid executing the same snipe twice.
+export function transitionSnipe(
+  id: string,
+  from: Snipe['status'] | Snipe['status'][],
+  patch: Partial<Omit<Snipe, 'id'>>,
+): Promise<Snipe | undefined> {
+  const allowed = Array.isArray(from) ? from : [from];
+  return serialize(async () => {
+    const all = await load();
+    const idx = all.findIndex((s) => s.id === id);
+    if (idx === -1 || !allowed.includes(all[idx].status)) return undefined;
+    all[idx] = { ...all[idx], ...patch };
+    await save(all);
+    return all[idx];
+  });
+}

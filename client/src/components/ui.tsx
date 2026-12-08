@@ -76,6 +76,7 @@ export function CardHeader({
 
 const STATUS_STYLES: Record<SnipeStatus, string> = {
   WATCHING: 'text-warn border-warn/25 bg-warn/[0.06]',
+  EXECUTING: 'text-fg border-line-strong bg-raised',
   EXECUTED: 'text-positive border-positive/25 bg-positive/[0.06]',
   FAILED: 'text-negative border-negative/25 bg-negative/[0.06]',
 };
@@ -89,6 +90,7 @@ export function StatusBadge({ status }: { status: SnipeStatus }) {
       )}
     >
       {status === 'WATCHING' && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
+      {status === 'EXECUTING' && <Spinner className="size-2.5" />}
       {status}
     </span>
   );

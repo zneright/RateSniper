@@ -1,55 +1,111 @@
 import { useMemo, useState } from 'react';
-import { Button, Card, CardHeader, Segmented, StatusBadge } from '../components/ui';
-import { describeRecipient, formatAmount, formatDateTime, formatRate, timeAgo } from '../lib/format';
+import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
+import { describeRecipient, formatAmount, formatDateTime, formatRate, shortAddress, timeAgo } from '../lib/format';
 import type { Snipe } from '../lib/types';
 
 type Filter = 'all' | 'watching' | 'executed';
 
+type DemoResult = { ok: true; snipe: Snipe; seconds: number } | { ok: false; message: string };
+
+const PROVIDER_LABEL = {
+  fystack: 'Fystack MPC',
+  'stellar-testnet': 'Testnet treasury',
+} as const;
+
 export function Snipes({
   snipes,
+  loading,
+  error,
   pending,
+  payoutProvider,
   onSimulate,
   onNewSnipe,
 }: {
   snipes: Snipe[];
+  loading: boolean;
+  error: string | null;
   pending: string | null;
-  onSimulate: (id: string) => void;
+  payoutProvider?: keyof typeof PROVIDER_LABEL;
+  onSimulate: (id: string) => Promise<Snipe>;
   onNewSnipe: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
+  const [demo, setDemo] = useState<DemoResult | null>(null);
 
-  const sorted = useMemo(
-    () => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [snipes],
-  );
+  const sorted = useMemo(() => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [snipes]);
   const rows = sorted.filter((s) =>
-    filter === 'all' ? true : filter === 'watching' ? s.status === 'WATCHING' : s.status !== 'WATCHING',
+    filter === 'all' ? true : filter === 'watching' ? s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED',
   );
   const nextUp = sorted.find((s) => s.status === 'WATCHING');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
 
+  const simulate = async (id: string) => {
+    setDemo(null);
+    const started = performance.now();
+    try {
+      const snipe = await onSimulate(id);
+      const seconds = (performance.now() - started) / 1000;
+      setDemo(
+        snipe.status === 'EXECUTED'
+          ? { ok: true, snipe, seconds }
+          : { ok: false, message: snipe.error ?? `Snipe ended as ${snipe.status}` },
+      );
+    } catch (err) {
+      setDemo({ ok: false, message: err instanceof Error ? err.message : 'Simulation failed' });
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-lg border border-line bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="flex items-center gap-2 text-sm font-medium">
-            Demo mode
-            <span className="rounded border border-line-strong px-1.5 py-px font-mono text-[10px] text-muted">JUDGES</span>
-          </p>
-          <p className="mt-0.5 text-[13px] text-muted">
-            {nextUp
-              ? `Forces the newest watching snipe (${nextUp.pair} ≥ ${formatRate(nextUp.pair, nextUp.targetRate)}) to execute now.`
-              : 'Create a snipe first, then force it to execute here without waiting for the market.'}
-          </p>
+      <div className="rounded-lg border border-line bg-surface">
+        <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="flex items-center gap-2 text-sm font-medium">
+              Demo mode
+              <span className="rounded border border-line-strong px-1.5 py-px font-mono text-[10px] text-muted">JUDGES</span>
+            </p>
+            <p className="mt-0.5 text-[13px] text-muted">
+              {nextUp
+                ? `Pretends the oracle just printed ${nextUp.pair} ${formatRate(nextUp.pair, nextUp.targetRate)} and runs the real payout for the newest watching snipe.`
+                : 'Create a snipe, then trigger it here without waiting for the market to move.'}
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            disabled={!nextUp || pending !== null}
+            loading={pending !== null && pending === nextUp?.id}
+            onClick={() => nextUp && simulate(nextUp.id)}
+          >
+            Simulate rate hit
+          </Button>
         </div>
-        <Button
-          variant="primary"
-          disabled={!nextUp || pending !== null}
-          loading={pending !== null && pending === nextUp?.id}
-          onClick={() => nextUp && onSimulate(nextUp.id)}
-        >
-          Simulate rate hit
-        </Button>
+
+        {pending && (
+          <div className="flex items-center gap-2 border-t border-line px-5 py-3 text-[13px] text-muted">
+            <Spinner /> Executing payout{payoutProvider ? ` via ${PROVIDER_LABEL[payoutProvider]}` : ''}…
+          </div>
+        )}
+
+        {!pending && demo && (
+          <div className="border-t border-line px-5 py-3 text-[13px]">
+            {demo.ok ? (
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-positive">Paid in {demo.seconds.toFixed(1)}s</span>
+                <span className="text-muted">
+                  {demo.snipe.payout?.amount} {demo.snipe.payout?.asset} to{' '}
+                  {shortAddress(demo.snipe.payout?.destination ?? '', 5)}
+                </span>
+                {demo.snipe.payout?.explorerUrl && (
+                  <a href={demo.snipe.payout.explorerUrl} target="_blank" rel="noreferrer" className="text-fg underline-offset-2 hover:underline">
+                    View transaction ↗
+                  </a>
+                )}
+              </p>
+            ) : (
+              <p className="text-negative">{demo.message}</p>
+            )}
+          </div>
+        )}
       </div>
 
       <Card>
@@ -69,7 +125,16 @@ export function Snipes({
           }
         />
 
-        {rows.length === 0 ? (
+        {error && snipes.length === 0 ? (
+          <div className="px-5 py-14 text-center">
+            <p className="text-sm text-negative">Couldn't load snipes</p>
+            <p className="mt-1 text-[13px] text-muted">{error}</p>
+          </div>
+        ) : loading && snipes.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 px-5 py-14 text-[13px] text-muted">
+            <Spinner /> Loading
+          </div>
+        ) : rows.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <p className="text-sm">{snipes.length ? 'Nothing here' : 'No snipes yet'}</p>
             <p className="mt-1 text-[13px] text-muted">
@@ -83,7 +148,7 @@ export function Snipes({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[820px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs text-muted">
                   <th className="px-5 py-2.5 font-normal">Created</th>
@@ -97,7 +162,7 @@ export function Snipes({
               </thead>
               <tbody>
                 {rows.map((s) => (
-                  <tr key={s.id} className="border-b border-line last:border-0 hover:bg-raised/50">
+                  <tr key={s.id} className="border-b border-line align-top last:border-0 hover:bg-raised/50">
                     <td className="num px-5 py-3.5 whitespace-nowrap text-muted">{formatDateTime(s.createdAt)}</td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className="text-muted">{s.pair}</span>{' '}
@@ -114,17 +179,8 @@ export function Snipes({
                     <td className="px-5 py-3.5">
                       <StatusBadge status={s.status} />
                     </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap text-[13px] text-muted">
-                      {s.status === 'EXECUTED' && s.executedAt ? (
-                        <span title={formatDateTime(s.executedAt)}>
-                          @ <span className="num text-fg">{formatRate(s.pair, s.executedRate)}</span> ·{' '}
-                          {timeAgo(s.executedAt)}
-                        </span>
-                      ) : s.status === 'FAILED' ? (
-                        <span className="text-negative">{s.error ?? 'Payout failed'}</span>
-                      ) : (
-                        <span className="text-faint">—</span>
-                      )}
+                    <td className="max-w-[280px] px-5 py-3.5 text-[13px] text-muted">
+                      <Result snipe={s} />
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {s.status === 'WATCHING' && (
@@ -133,7 +189,7 @@ export function Snipes({
                           variant="ghost"
                           loading={pending === s.id}
                           disabled={pending !== null}
-                          onClick={() => onSimulate(s.id)}
+                          onClick={() => simulate(s.id)}
                         >
                           Simulate
                         </Button>
@@ -146,6 +202,49 @@ export function Snipes({
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+function Result({ snipe: s }: { snipe: Snipe }) {
+  if (s.status === 'EXECUTING') return <span>Paying out…</span>;
+  if (s.status === 'FAILED') {
+    return (
+      <span className="line-clamp-2 text-negative" title={s.error}>
+        {s.error ?? 'Payout failed'}
+      </span>
+    );
+  }
+  if (s.status !== 'EXECUTED') return <span className="text-faint">—</span>;
+
+  const p = s.payout;
+  return (
+    <div className="space-y-1">
+      <div className="whitespace-nowrap">
+        @ <span className="num text-fg">{formatRate(s.pair, s.executedRate)}</span>
+        {s.executedAt && <> · {timeAgo(s.executedAt)}</>}
+        {s.triggeredBy === 'demo' && <span className="ml-1.5 text-[11px] text-faint">demo</span>}
+      </div>
+      {p && (
+        <div className="flex flex-wrap items-center gap-x-2 text-xs">
+          {p.explorerUrl ? (
+            <a href={p.explorerUrl} target="_blank" rel="noreferrer" className="font-mono text-fg hover:underline">
+              {p.txHash?.slice(0, 10)}… ↗
+            </a>
+          ) : (
+            <span className="text-warn">{p.status === 'PENDING' ? 'Pending' : p.reference}</span>
+          )}
+          <span className="text-faint">
+            {p.amount !== '—' && `${Number(p.amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${p.asset} · `}
+            {PROVIDER_LABEL[p.provider]}
+          </span>
+        </div>
+      )}
+      {p?.note && (
+        <p className="line-clamp-2 text-xs text-faint" title={p.note}>
+          {p.note}
+        </p>
+      )}
     </div>
   );
 }

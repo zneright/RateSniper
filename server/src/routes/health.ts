@@ -1,20 +1,28 @@
 import { Router } from 'express';
+import { payoutInfo } from '../services/payout.js';
 import { listSnipes } from '../store.js';
+import { workerState } from '../worker.js';
 
 const startedAt = new Date();
 
 export const healthRouter = Router();
 
-healthRouter.get('/', async (_req, res) => {
-  const snipes = await listSnipes();
-  res.json({
-    ok: true,
-    network: 'testnet',
-    startedAt: startedAt.toISOString(),
-    uptimeSec: Math.round(process.uptime()),
-    snipes: {
-      total: snipes.length,
-      watching: snipes.filter((s) => s.status === 'WATCHING').length,
-    },
-  });
+healthRouter.get('/', async (_req, res, next) => {
+  try {
+    const snipes = await listSnipes();
+    res.json({
+      ok: true,
+      network: 'testnet',
+      startedAt: startedAt.toISOString(),
+      uptimeSec: Math.round(process.uptime()),
+      snipes: {
+        total: snipes.length,
+        watching: snipes.filter((s) => s.status === 'WATCHING').length,
+      },
+      worker: workerState,
+      payout: await payoutInfo(),
+    });
+  } catch (err) {
+    next(err);
+  }
 });

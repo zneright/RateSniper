@@ -13,11 +13,13 @@ import { Vault } from './views/Vault';
 
 export default function App() {
   const [view, go] = useHashView();
-  const { status: apiStatus } = useHealth();
+  const { status: apiStatus, health } = useHealth();
   const { rates, status: feedStatus, oracleTime } = useRates();
   const wallet = useWallet();
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
-  const { snipes, create, simulate, pending } = useSnipes(wallet.address ?? 'local');
+  // no wallet yet: snipes go under a shared guest owner so the demo still works
+  const snipeState = useSnipes(wallet.address ?? 'guest');
+  const { snipes, create, simulate, pending } = snipeState;
 
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
 
@@ -53,7 +55,15 @@ export default function App() {
           />
         )}
         {view === 'snipes' && (
-          <Snipes snipes={snipes} pending={pending} onSimulate={simulate} onNewSnipe={() => go('new')} />
+          <Snipes
+            snipes={snipes}
+            loading={snipeState.loading}
+            error={snipeState.error}
+            pending={pending}
+            payoutProvider={health?.payout.provider}
+            onSimulate={simulate}
+            onNewSnipe={() => go('new')}
+          />
         )}
       </main>
 
