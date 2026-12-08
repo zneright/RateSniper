@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cavos/kit": "^0.7.0",
+    "buffer": "^6.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

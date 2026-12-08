@@ -1,6 +1,8 @@
 import type { ApiStatus } from '../hooks/useHealth';
 import type { View } from '../hooks/useHashView';
-import { Button, cx } from './ui';
+import type { Wallet } from '../hooks/useWallet';
+import { shortAddress } from '../lib/format';
+import { Button, Spinner, cx } from './ui';
 
 const NAV: Array<{ id: View; label: string }> = [
   { id: 'vault', label: 'Vault' },
@@ -14,19 +16,62 @@ const API_DOT: Record<ApiStatus, string> = {
   offline: 'bg-negative',
 };
 
+function WalletButton({ wallet }: { wallet: Wallet }) {
+  if (!wallet.configured) {
+    return (
+      <Button size="sm" variant="primary" disabled title="Set VITE_CAVOS_APP_ID in client/.env">
+        Sign in
+      </Button>
+    );
+  }
+
+  if (wallet.address) {
+    return (
+      <div className="flex items-center gap-1">
+        <span
+          className="hidden h-8 items-center gap-2 rounded-md border border-line-strong bg-raised px-2.5 font-mono text-xs sm:inline-flex"
+          title={wallet.address}
+        >
+          <span className="size-1.5 rounded-full bg-positive" />
+          {shortAddress(wallet.address)}
+        </span>
+        <Button size="sm" variant="ghost" onClick={wallet.signOut}>
+          Sign out
+        </Button>
+      </div>
+    );
+  }
+
+  if (wallet.connecting) {
+    return (
+      <span className="inline-flex h-8 items-center gap-2 px-2 text-xs text-muted">
+        <Spinner /> Connecting
+      </span>
+    );
+  }
+
+  return (
+    <Button size="sm" variant="primary" onClick={wallet.signIn}>
+      Sign in
+    </Button>
+  );
+}
+
 export function Header({
   view,
   onNavigate,
   apiStatus,
   watchingCount,
+  wallet,
 }: {
   view: View;
   onNavigate: (v: View) => void;
   apiStatus: ApiStatus;
   watchingCount: number;
+  wallet: Wallet;
 }) {
   return (
-    <header className="border-b border-line bg-bg/90 backdrop-blur supports-[backdrop-filter]:bg-bg/75 sticky top-0 z-20">
+    <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur supports-[backdrop-filter]:bg-bg/75">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
         <button onClick={() => onNavigate('vault')} className="flex items-center gap-2.5">
           <img src="/favicon.svg" alt="" className="size-6" />
@@ -61,9 +106,7 @@ export function Header({
             {apiStatus === 'offline' ? 'Server offline' : 'Server'}
           </span>
           <span className="rounded border border-line-strong px-1.5 py-0.5 font-mono text-[11px] text-muted">TESTNET</span>
-          <Button size="sm" variant="primary" disabled title="Cavos login is not wired up yet">
-            Sign in
-          </Button>
+          <WalletButton wallet={wallet} />
         </div>
       </div>
 

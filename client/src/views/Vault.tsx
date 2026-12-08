@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button, Card, CardHeader } from '../components/ui';
 import { PAIRS } from '../lib/pairs';
 import { formatAmount, formatPct, formatRate } from '../lib/format';
@@ -14,10 +15,12 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 }
 
 export function Vault({
+  account,
   rates,
   snipes,
   onNewSnipe,
 }: {
+  account: ReactNode;
   rates: Record<Pair, Rate>;
   snipes: Snipe[];
   onNewSnipe: () => void;
@@ -30,28 +33,7 @@ export function Vault({
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader title="Stellar account" description="Seedless wallet on Stellar testnet" />
-          <div className="px-5 py-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-dashed border-line-strong px-4 py-4">
-              <div>
-                <p className="text-sm">Not connected</p>
-                <p className="mt-0.5 text-[13px] text-muted">
-                  Sign in with email or Google to get a Stellar address. No seed phrase, no extension.
-                </p>
-              </div>
-              <Button size="sm" disabled>
-                Sign in
-              </Button>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 border-t border-line">
-            <div className="border-r border-line">
-              <Stat label="XLM" value="—" sub="Native balance" />
-            </div>
-            <Stat label="USDC" value="—" sub="Testnet USDC" />
-          </div>
-        </Card>
+        {account}
 
         <Card>
           <CardHeader title="Activity" />
