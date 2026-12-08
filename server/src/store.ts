@@ -1,0 +1,76 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { config } from './config.js';
+import type { Snipe } from './types.js';
+
+const file = config.snipesFile;
+
+// The worker and the API both write to the same file, so every write goes
+// through this chain to avoid two read-modify-write cycles interleaving.
+let queue: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function load(): Promise<Snipe[]> {
+  try {
+    const raw = await fs.readFile(file, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
+async function save(snipes: Snipe[]): Promise<void> {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(snipes, null, 2));
+  await fs.rename(tmp, file);
+}
+
+export async function ensureStore(): Promise<void> {
+  await serialize(async () => {
+    try {
+      await fs.access(file);
+    } catch {
+      await save([]);
+    }
+  });
+}
+
+export function listSnipes(): Promise<Snipe[]> {
+  return serialize(load);
+}
+
+export async function getSnipe(id: string): Promise<Snipe | undefined> {
+  const all = await listSnipes();
+  return all.find((s) => s.id === id);
+}
+
+export function insertSnipe(snipe: Snipe): Promise<Snipe> {
+  return serialize(async () => {
+    const all = await load();
+    all.push(snipe);
+    await save(all);
+    return snipe;
+  });
+}
+
+export function updateSnipe(
+  id: string,
+  patch: Partial<Omit<Snipe, 'id'>>,
+): Promise<Snipe | undefined> {
+  return serialize(async () => {
+    const all = await load();
+    const idx = all.findIndex((s) => s.id === id);
+    if (idx === -1) return undefined;
+    all[idx] = { ...all[idx], ...patch };
+    await save(all);
+    return all[idx];
+  });
+}
