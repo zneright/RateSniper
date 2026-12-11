@@ -19,6 +19,7 @@ export function Snipes({
   pending,
   payoutProvider,
   onSimulate,
+  onCancel,
   onNewSnipe,
 }: {
   snipes: Snipe[];
@@ -27,6 +28,7 @@ export function Snipes({
   pending: string | null;
   payoutProvider?: keyof typeof PROVIDER_LABEL;
   onSimulate: (id: string) => Promise<Snipe>;
+  onCancel: (id: string) => Promise<void>;
   onNewSnipe: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
@@ -34,7 +36,7 @@ export function Snipes({
 
   const sorted = useMemo(() => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [snipes]);
   const rows = sorted.filter((s) =>
-    filter === 'all' ? true : filter === 'watching' ? s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED',
+    filter === 'all' ? true : filter === 'watching' ? s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED',
   );
   const nextUp = sorted.find((s) => s.status === 'WATCHING');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
@@ -184,15 +186,20 @@ export function Snipes({
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {s.status === 'WATCHING' && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          loading={pending === s.id}
-                          disabled={pending !== null}
-                          onClick={() => simulate(s.id)}
-                        >
-                          Simulate
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            loading={pending === s.id}
+                            disabled={pending !== null}
+                            onClick={() => simulate(s.id)}
+                          >
+                            Simulate
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => onCancel(s.id)}>
+                            Cancel
+                          </Button>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -208,6 +215,7 @@ export function Snipes({
 
 function Result({ snipe: s }: { snipe: Snipe }) {
   if (s.status === 'EXECUTING') return <span>Paying out…</span>;
+  if (s.status === 'CANCELLED') return <span className="text-faint">Cancelled{s.cancelledAt && <> · {timeAgo(s.cancelledAt)}</>}</span>;
   if (s.status === 'FAILED') {
     return (
       <span className="line-clamp-2 text-negative" title={s.error}>

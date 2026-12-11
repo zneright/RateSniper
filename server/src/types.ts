@@ -2,7 +2,7 @@ export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
 
 export const PAIRS: Pair[] = ['USD/PHP', 'USD/TRY', 'XLM/USD'];
 
-export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED';
+export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
@@ -37,6 +37,7 @@ export interface Snipe {
   triggeredBy?: 'oracle' | 'demo';
   triggeredAt?: string;
   executedAt?: string;
+  cancelledAt?: string;
   executedRate?: number;
   // hash of a signed-but-unconfirmed Stellar tx, so a crash mid-submit can be reconciled
   pendingTxHash?: string;

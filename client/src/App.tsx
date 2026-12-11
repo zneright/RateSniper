@@ -19,7 +19,7 @@ export default function App() {
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
   // no wallet yet: snipes go under a shared guest owner so the demo still works
   const snipeState = useSnipes(wallet.address ?? 'guest');
-  const { snipes, create, simulate, pending } = snipeState;
+  const { snipes, create, simulate, cancel, pending } = snipeState;
 
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
 
@@ -27,6 +27,14 @@ export default function App() {
     <div className="min-h-screen">
       <Header view={view} onNavigate={go} apiStatus={apiStatus} watchingCount={watchingCount} wallet={wallet} />
       <RateStrip rates={rates} status={feedStatus} oracleTime={oracleTime} />
+
+      {apiStatus === 'offline' && (
+        <div className="border-b border-line bg-negative/10">
+          <p className="mx-auto max-w-6xl px-4 py-2 text-[13px] text-negative sm:px-6">
+            Can't reach the RateSniper server. Rates and snipes will update again once it's back.
+          </p>
+        </div>
+      )}
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {view === 'vault' && (
@@ -42,6 +50,7 @@ export default function App() {
             }
             rates={rates}
             snipes={snipes}
+            loading={snipeState.loading}
             onNewSnipe={() => go('new')}
           />
         )}
@@ -62,6 +71,7 @@ export default function App() {
             pending={pending}
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}
+            onCancel={cancel}
             onNewSnipe={() => go('new')}
           />
         )}

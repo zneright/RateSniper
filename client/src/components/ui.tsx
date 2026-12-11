@@ -79,6 +79,7 @@ const STATUS_STYLES: Record<SnipeStatus, string> = {
   EXECUTING: 'text-fg border-line-strong bg-raised',
   EXECUTED: 'text-positive border-positive/25 bg-positive/[0.06]',
   FAILED: 'text-negative border-negative/25 bg-negative/[0.06]',
+  CANCELLED: 'text-faint border-line-strong',
 };
 
 export function StatusBadge({ status }: { status: SnipeStatus }) {

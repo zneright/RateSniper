@@ -19,17 +19,20 @@ export function Vault({
   account,
   rates,
   snipes,
+  loading,
   onNewSnipe,
 }: {
   account: ReactNode;
   rates: RateMap;
   snipes: Snipe[];
+  loading?: boolean;
   onNewSnipe: () => void;
 }) {
   const watching = snipes.filter((s) => s.status === 'WATCHING');
   const executed = snipes.filter((s) => s.status === 'EXECUTED');
   const sent = executed.reduce((sum, s) => sum + s.amount, 0);
   const locked = watching.reduce((sum, s) => sum + s.amount, 0);
+  const count = (n: number) => (loading && snipes.length === 0 ? '—' : String(n));
 
   return (
     <div className="space-y-6">
@@ -39,8 +42,8 @@ export function Vault({
         <Card>
           <CardHeader title="Activity" />
           <div className="divide-y divide-line">
-            <Stat label="Watching" value={String(watching.length)} sub={`${formatAmount(locked)} USDC queued`} />
-            <Stat label="Executed" value={String(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
+            <Stat label="Watching" value={count(watching.length)} sub={`${formatAmount(locked)} USDC queued`} />
+            <Stat label="Executed" value={count(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
           </div>
         </Card>
       </div>

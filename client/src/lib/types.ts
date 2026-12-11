@@ -1,6 +1,6 @@
 export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
 
-export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED';
+export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
@@ -32,6 +32,7 @@ export interface Snipe {
   triggeredBy?: 'oracle' | 'demo';
   triggeredAt?: string;
   executedAt?: string;
+  cancelledAt?: string;
   executedRate?: number;
   payout?: PayoutReceipt;
   error?: string;

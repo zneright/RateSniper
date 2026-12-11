@@ -1,0 +1,153 @@
+# RateSniper
+
+Set the exchange rate you want. RateSniper watches it around the clock and sends the money the moment the market gets there.
+
+Built on Stellar testnet for the Build Your Bridge hackathon.
+
+**Live demo:** _coming soon_ · **Video walkthrough:** _coming soon_
+
+---
+
+## The problem
+
+If you send money home, the rate on the day you send matters a lot. A family sending $500 a month from the US to the Philippines can lose a meaningful chunk of it a year just by sending on bad days. The good days do happen, but nobody can sit and refresh a rate chart all week, and by the time you notice a spike it's usually gone.
+
+Banks and remittance apps have "rate alerts", but an alert still needs you to open the app, log in and confirm. Most of the time you miss it.
+
+## What RateSniper does
+
+You create a **snipe**: an amount, a currency pair, a target rate and a recipient. For example, "send 200 USDC to this wallet when USD/PHP hits 58.50".
+
+- You sign in with Google or email and get a Stellar wallet. No seed phrase and no extension (Cavos).
+- A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
+- When the oracle price reaches your target, the payout goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
+- You get the transaction link. The app also shows a toast if it happens while you have it open.
+
+Recipients can be a Stellar address or a bank account. Bank payouts settle on Stellar into an off-ramp account. The last step into the actual bank is simulated, because this is all sandbox.
+
+### For judges: demo mode
+
+Waiting for USD/PHP to move is no fun in a five-minute review. Open **Snipes** and press **Simulate rate hit**. It tells the server to act as if the oracle just printed your target, and runs the **real** payout path: the same Fystack withdrawal, the same on-chain transaction. You'll see "Paid in 4.8s" with a stellar.expert link you can open.
+
+## How it's built
+
+```
+ Browser (React + Vite)                         Server (Node + Express)
+ ┌──────────────────────────┐   /api/*    ┌───────────────────────────────────┐
+ │ Cavos login + wallet     │ ──────────▶ │ routes: snipes, rates, health      │
+ │ Horizon balances         │             │                                   │
+ │ create / list snipes     │             │ worker (node-cron, every minute)  │
+ │ demo: simulate rate hit  │             │   1. read Reflector (SEP-40)      │
+ └──────────────────────────┘             │   2. target reached? fire snipe   │
+                                          │   3. settle pending payouts       │
+                                          │                                   │
+                                          │ payout                            │
+                                          │   Fystack MPC wallet (sandbox)    │
+                                          │   fallback: testnet treasury      │
+                                          │                                   │
+                                          │ data/*.json  (snipes, cache)      │
+                                          └───────────────────────────────────┘
+                                                │                 │
+                                    Soroban RPC │                 │ Fystack API
+                                     (Reflector)│                 ▼
+                                                ▼          Stellar testnet
+```
+
+### Stack and partners
+
+| | What it's used for |
+|---|---|
+| **Stellar testnet** | Where every payout lands. Horizon for balances, Friendbot to fund new wallets. |
+| **Cavos** (`@cavos/kit`) | Seedless login. Email or Google gives you a Stellar account; the USDC trustline is sponsored, so a fresh account with 0 XLM can add it. |
+| **Reflector** (SEP-40) | The price source. The server calls `lastprice` through Soroban RPC `simulateTransaction`, so reading costs nothing and needs no funded account. |
+| **Fystack** | The payout wallet. An MPC wallet in the Fystack sandbox sends each payout with a per-snipe idempotency key. A policy rule auto-approves small testnet payouts, so nobody has to click Approve. |
+
+Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is a JSON file. It's small and easy to inspect, which is all a hackathon needs.
+
+### Things I spent time on
+
+- **Never paying twice.** A snipe moves from `WATCHING` to `EXECUTING` with a compare-and-set, so the worker and the demo button can't both fire it. Fystack gets the same idempotency key on every retry. The treasury path saves the transaction hash before broadcasting, and after a crash it checks Horizon for that hash before trying again.
+- **Never firing on a stale price.** The worker only acts on a fresh oracle read. Cached or fallback prices are shown in the UI, labelled as such, and are never used to trigger a payout.
+- **Pending isn't failed.** If a Fystack withdrawal needs a human approval, or a status check times out, the snipe stays pending and the worker keeps checking until Fystack gives a final answer.
+
+### Honest notes
+
+- **The FX pairs come from Reflector mainnet.** Reflector's testnet FX feed doesn't list PHP or TRY. The server reads them from the mainnet FX contract through a read-only simulation: no account, no signature, no funds. XLM/USD comes from the testnet feed. Everything that moves money is testnet.
+- **Payouts come from the operator's vault**, not from the user's own Cavos wallet. That's how a hosted remittance service works: you'd fund the service, and it pays out. Funding a snipe straight from the user's wallet (an escrow deposit when it's created) is the next step I'd build.
+- **The Fystack wallet sends XLM.** A Friendbot-funded sandbox wallet has no testnet USDC, so the USDC amount is converted at the Reflector XLM/USD price and sent as XLM. The receipt says so.
+
+---
+
+## Running it locally
+
+You need Node 20 or newer.
+
+```bash
+git clone https://github.com/zneright/RateSniper.git
+cd RateSniper
+
+cd server
+npm install
+cp .env.example .env
+npm run dev          # http://localhost:4000
+
+# second terminal
+cd client
+npm install
+cp .env.example .env
+npm run dev          # http://localhost:5173
+```
+
+The server works with an empty `.env`. With no Fystack keys it pays out from a testnet treasury that it creates and funds through Friendbot on first start, so you can try the whole flow right away.
+
+### Cavos
+
+1. Create an app at [cavos.xyz](https://cavos.xyz) and put its ID in `client/.env` as `VITE_CAVOS_APP_ID`.
+2. In the app settings, add `http://localhost:5173` as an allowed web origin and `http://localhost:5173/` (with the trailing slash) as a callback URL. Without both, Google login fails with "redirect_uri is not registered".
+
+### Fystack (optional, sandbox only)
+
+1. Sign up at the **sandbox**, `enterprise-sandbox.fystack.io`. Keys from the regular dashboard are production keys, and production only has Stellar mainnet, so the server refuses them.
+2. Create an MPC wallet and fund its Stellar testnet address with Friendbot.
+3. Create an API key: **Server Secret**, role **Proposer**. Put the key, secret, workspace ID and wallet ID in `server/.env`. Set `FYSTACK_ASSET=XLM` and `FYSTACK_ASSET_ID=c3f7a0b2-4d8e-4f26-8b3c-9e5d2f7a1b66`.
+4. Run `npm run fystack:info` in `server/`. It lists what your key can see, so you can confirm the wallet and assets.
+5. Turn on 2FA for your account. Fystack asks for it on manual approvals.
+6. **Auto-approve payouts:** go to Wallet → Settings → **Policy rules** → Create Policy. Add a rule with **Trigger action** `Withdrawal create`, **Effect** `ALLOW`, and the condition **Withdrawal · Asset Symbol** is any of `XLM`. Attach it to your wallet and enable it. Withdrawals that don't match the rule still wait for an approval.
+
+With the keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If Fystack errors, the payout falls back to the testnet treasury, and the receipt notes it. Set `PAYOUT_PROVIDER=fystack` to turn off the fallback.
+
+---
+
+## Deploying
+
+### Server on Render
+
+`render.yaml` at the repo root sets this up as a Blueprint: **New → Blueprint**, then pick the repo. Or create a web service by hand:
+
+- Root directory `server`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`.
+- `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://ratesniper.vercel.app`. Comma-separate it if you also want localhost.
+- `TREASURY_SECRET` = the `secret` from your local `server/data/treasury.json`. Free instances have no disk; without this, a new treasury is generated on every deploy.
+- The Fystack variables from your local `.env`.
+
+On the free plan, snipes reset when the service redeploys, and the service sleeps when idle, which pauses the worker. For anything longer than a demo, use a paid instance with a disk mounted at `/var/data` and set `DATA_DIR=/var/data`. Railway works the same way: root `server`, same commands, a volume for `DATA_DIR`.
+
+### Client on Vercel
+
+- Import the repo and set the root directory to `client`. Vercel detects Vite.
+- Environment: `VITE_API_URL` = your Render URL (e.g. `https://ratesniper-api.onrender.com`) and `VITE_CAVOS_APP_ID`.
+- In Cavos, add the Vercel URL as an allowed origin and the same URL with a trailing slash as a callback.
+
+---
+
+## Project layout
+
+```
+client/   React app (views, hooks, Cavos + Horizon helpers)
+server/   API, worker, Reflector reader, payout adapters
+  src/services/reflector.ts   oracle reads, cache, fallback
+  src/services/payout.ts      Fystack + treasury payouts
+  src/worker.ts               the once-a-minute loop
+render.yaml                   Render blueprint for the server
+```
+
+Everything here runs on Stellar testnet and sandboxes. No real money moves.

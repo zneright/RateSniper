@@ -121,7 +121,7 @@ export function CreateSnipe({
               </Select>
             </Field>
 
-            <Field label="Amount" htmlFor="amount" error={show('amount')} hint="Sent in USDC from your vault">
+            <Field label="Amount" htmlFor="amount" error={show('amount')} hint="USDC value, paid out by the RateSniper vault on testnet">
               <div className="relative">
                 <Input
                   id="amount"

@@ -3,9 +3,8 @@ import type { Wallet } from '../hooks/useWallet';
 import { formatAmount } from '../lib/format';
 import { explorerAccountUrl, fundWithFriendbot, type AccountBalances } from '../lib/stellar';
 import { CopyButton } from './CopyButton';
-import { Button, Card, CardHeader, Spinner, cx } from './ui';
-
-type Notice = { tone: 'ok' | 'error'; text: string } | null;
+import { useToast } from './Toast';
+import { Button, Card, CardHeader, Spinner } from './ui';
 
 function Balance({ label, value, sub, loading }: { label: string; value: string; sub: string; loading?: boolean }) {
   return (
@@ -38,35 +37,33 @@ export function AccountCard({
   onRefresh: () => Promise<void>;
 }) {
   const [funding, setFunding] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  const toast = useToast();
 
   const fund = async () => {
     if (!wallet.address) return;
     setFunding(true);
-    setNotice(null);
     try {
       const result = await fundWithFriendbot(wallet.address);
-      setNotice(
+      toast(
         result === 'funded'
-          ? { tone: 'ok', text: 'Friendbot sent 10,000 test XLM.' }
-          : { tone: 'ok', text: 'This account is already funded. Friendbot only funds new accounts.' },
+          ? { tone: 'ok', title: 'Wallet funded', body: 'Friendbot sent 10,000 test XLM.' }
+          : { title: 'Already funded', body: 'Friendbot only funds new accounts.' },
       );
       await onRefresh();
     } catch (err) {
-      setNotice({ tone: 'error', text: `Friendbot failed: ${errorText(err)}` });
+      toast({ tone: 'error', title: 'Friendbot failed', body: errorText(err) });
     } finally {
       setFunding(false);
     }
   };
 
   const addTrustline = async () => {
-    setNotice(null);
     try {
       await wallet.addUsdcTrustline();
-      setNotice({ tone: 'ok', text: 'USDC trustline added.' });
+      toast({ tone: 'ok', title: 'USDC trustline added', body: 'This account can now hold testnet USDC.' });
       await onRefresh();
     } catch (err) {
-      setNotice({ tone: 'error', text: `Trustline failed: ${errorText(err)}` });
+      toast({ tone: 'error', title: 'Trustline failed', body: errorText(err) });
     }
   };
 
@@ -140,16 +137,7 @@ export function AccountCard({
               )}
             </div>
 
-            {(notice || balancesError) && (
-              <p
-                className={cx(
-                  'text-xs',
-                  notice?.tone === 'ok' && !balancesError ? 'text-positive' : 'text-negative',
-                )}
-              >
-                {balancesError ? `Couldn't load balances: ${balancesError}` : notice?.text}
-              </p>
-            )}
+            {balancesError && <p className="text-xs text-negative">Couldn't load balances: {balancesError}</p>}
           </div>
         ) : wallet.connecting ? (
           <div className="flex items-center gap-3 rounded-md border border-line-strong px-4 py-4 text-sm text-muted">

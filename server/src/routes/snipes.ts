@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
 import { executeSnipe, SnipeStateError } from '../services/executor.js';
-import { insertSnipe, listSnipes } from '../store.js';
+import { getSnipe, insertSnipe, listSnipes, transitionSnipe } from '../store.js';
 import { PAIRS, type Pair, type Recipient, type Snipe } from '../types.js';
 
 export const snipesRouter = Router();
@@ -106,6 +106,24 @@ snipesRouter.post('/:id/simulate', async (req, res, next) => {
       res.status(409).json({ error: err.message });
       return;
     }
+    next(err);
+  }
+});
+
+snipesRouter.post('/:id/cancel', async (req, res, next) => {
+  try {
+    const cancelled = await transitionSnipe(req.params.id, 'WATCHING', {
+      status: 'CANCELLED',
+      cancelledAt: new Date().toISOString(),
+    });
+    if (cancelled) {
+      res.json(cancelled);
+      return;
+    }
+    const snipe = await getSnipe(req.params.id);
+    if (!snipe) res.status(404).json({ error: 'Snipe not found' });
+    else res.status(409).json({ error: `Snipe is ${snipe.status.toLowerCase()}, only watching snipes can be cancelled` });
+  } catch (err) {
     next(err);
   }
 });

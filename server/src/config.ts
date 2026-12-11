@@ -2,7 +2,13 @@ import 'dotenv/config';
 import path from 'node:path';
 
 const env = (key: string, fallback = '') => process.env[key]?.trim() || fallback;
-const dataPath = (key: string, fallback: string) => path.resolve(process.cwd(), env(key, fallback));
+// point DATA_DIR at a mounted disk in production so snipes survive a redeploy
+const dataDir = path.resolve(process.cwd(), env('DATA_DIR', 'data'));
+// a bare file name lives in DATA_DIR, anything with a slash is taken from /server as before
+const dataPath = (key: string, file: string) => {
+  const value = env(key, file);
+  return /[\\/]/.test(value) ? path.resolve(process.cwd(), value) : path.resolve(dataDir, value);
+};
 
 export const config = {
   port: Number(env('PORT', '4000')),
@@ -10,7 +16,7 @@ export const config = {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
-  snipesFile: dataPath('SNIPES_FILE', 'data/snipes.json'),
+  snipesFile: dataPath('SNIPES_FILE', 'snipes.json'),
 
   reflector: {
     // Testnet crypto feed (base USD). Used for XLM/USD.
@@ -24,7 +30,7 @@ export const config = {
 
     cacheTtlMs: Number(env('RATES_CACHE_TTL_MS', '30000')),
     timeoutMs: Number(env('RATES_TIMEOUT_MS', '8000')),
-    cacheFile: dataPath('RATES_CACHE_FILE', 'data/rates-cache.json'),
+    cacheFile: dataPath('RATES_CACHE_FILE', 'rates-cache.json'),
   },
 
   worker: {
@@ -41,7 +47,7 @@ export const config = {
     treasurySecret: env('TREASURY_SECRET'),
     // where bank/QR payouts settle before the (sandboxed) local leg
     settlementAddress: env('SETTLEMENT_ADDRESS'),
-    walletFile: dataPath('TREASURY_FILE', 'data/treasury.json'),
+    walletFile: dataPath('TREASURY_FILE', 'treasury.json'),
   },
 
   fystack: {

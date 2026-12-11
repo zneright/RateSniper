@@ -3,6 +3,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CavosProvider } from '@cavos/kit/react';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/Toast';
 import { CAVOS_APP_ID } from './hooks/useWallet';
 import './index.css';
 
@@ -26,7 +28,11 @@ createRoot(document.getElementById('root')!).render(
         radius: 8,
       }}
     >
-      <App />
+      <ToastProvider>
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
+      </ToastProvider>
     </CavosProvider>
   </StrictMode>,
 );

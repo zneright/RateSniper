@@ -11,14 +11,24 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
-  });
+export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
+  const { timeoutMs = 15_000, ...rest } = init ?? {};
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...rest,
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        'Content-Type': 'application/json',
+        ...rest.headers,
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new ApiError('The server took too long to answer', 0);
+    }
+    throw new ApiError("Can't reach the RateSniper server", 0);
+  }
 
   const body = await res.json().catch(() => null);
   if (!res.ok) {
@@ -47,4 +57,8 @@ export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${e
 export const createSnipe = (owner: string, draft: SnipeDraft) =>
   api<Snipe>('/api/snipes', { method: 'POST', body: JSON.stringify({ ...draft, owner }) });
 
-export const simulateSnipe = (id: string) => api<Snipe>(`/api/snipes/${id}/simulate`, { method: 'POST' });
+export const cancelSnipe = (id: string) => api<Snipe>(`/api/snipes/${id}/cancel`, { method: 'POST' });
+
+// a Fystack payout polls for up to ~25s on the server before answering
+export const simulateSnipe = (id: string) =>
+  api<Snipe>(`/api/snipes/${id}/simulate`, { method: 'POST', timeoutMs: 60_000 });
