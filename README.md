@@ -2,9 +2,32 @@
 
 Set the exchange rate you want. RateSniper watches it around the clock and sends the money the moment the market gets there.
 
-Built on Stellar testnet for the Build Your Bridge hackathon.
+Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chile, Stellar Türkiye and Rise In.
 
-**Live demo:** _coming soon_ · **Video walkthrough:** _coming soon_
+| | |
+|---|---|
+| **Live demo** | https://rate-sniper.vercel.app |
+| **API health** | https://ratesniper-api.onrender.com/api/health |
+| **Video walkthrough** | _coming soon_ |
+| **Tracks** | Payments & Remittances · Stellar Payments with Fystack & Gaian (uses Fystack) |
+| **License** | MIT |
+
+### Stellar tools used
+
+| Tool | Where it shows up in RateSniper |
+|---|---|
+| **Stellar testnet** | Every deposit, payout and refund is a Stellar transaction you can open on stellar.expert. Horizon for balances, Friendbot for new wallets. |
+| **Fystack** (sponsored track) | The MPC wallet that holds deposits and sends payouts and refunds, with a policy rule that auto-approves small testnet withdrawals. |
+| **Reflector** (ecosystem tool) | The SEP-40 price oracle. The worker reads it every minute to decide when a snipe fires, and the charts use its price history. |
+| **Cavos** (ecosystem tool) | Sign-in with Google or email that gives each user a Stellar wallet, with no seed phrase. It signs every deposit. |
+
+### Try it in a minute
+
+1. Open https://rate-sniper.vercel.app and press **Set this snipe** on the converter (or **Try a demo snipe** at the bottom of the page).
+2. Create the snipe. Guest snipes skip the deposit, so this takes a few seconds.
+3. Go to **Snipes** and press **Simulate rate hit**. The real payout runs through Fystack and you get a stellar.expert link in about five seconds.
+
+The server runs on Render's free plan and can take up to a minute to wake up on the first visit.
 
 ---
 
@@ -16,14 +39,14 @@ Banks and remittance apps have "rate alerts", but an alert still needs you to op
 
 ## What RateSniper does
 
-You create a **snipe**: an amount, a currency pair, a target rate and a recipient. For example, "send 200 USDC to this wallet when USD/PHP hits 58.50".
+You create a **snipe**: an amount, a currency pair, a target rate and a recipient. For example, "send 200 USDC to this wallet when USD/PHP hits 64.50".
 
 - You sign in with Google or email and get a Stellar wallet. No seed phrase and no extension (Cavos).
 - You fund the snipe from that wallet. The app builds one payment into the vault, your Cavos wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
-- The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Vault adds those up.
+- The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Home screen adds those up.
 - You get the transaction link. The app shows a toast if it happens while you have it open, and if you connected Telegram, a message on your phone with the rate, the amount and what waiting saved you.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
@@ -79,7 +102,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 ### Honest notes
 
 - **The FX pairs come from Reflector mainnet.** Reflector's testnet FX feed doesn't list PHP or TRY. The server reads them from the mainnet FX contract through a read-only simulation: no account, no signature, no funds. XLM/USD comes from the testnet feed. Everything that moves money is testnet.
-- **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust, but the rules here ban custom contracts, and an MPC vault with policy rules is how a hosted remittance service would really hold funds.
+- **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust. I kept to a custodial MPC vault for this build because it is how a hosted remittance service holds funds today, and it keeps every moving part on tools I could test end to end in two weeks. Moving deposits into an escrow (Trustless Work, for example) is the obvious next step.
 - **Deposits are in XLM.** It's sized at the Reflector XLM/USD price when you create the snipe, and paid out (or refunded) as exactly that XLM, so the vault never gains or loses on a price move.
 - **The Fystack wallet sends XLM.** A Friendbot-funded sandbox wallet has no testnet USDC, so the USDC amount is converted at the Reflector XLM/USD price and sent as XLM. The receipt says so.
 
@@ -126,7 +149,7 @@ The server works with an empty `.env`. With no Fystack keys it pays out from a t
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and pick a name. It gives you a token.
 2. Put it in `server/.env` as `TELEGRAM_BOT_TOKEN` and restart the server. The log says `[telegram] polling as @yourbot`.
-3. Sign in to RateSniper, and on the Vault page press **Connect Telegram**. It opens the bot with a one-time code; press **Start** and the page shows **On**. **Send test** checks it end to end.
+3. Sign in to RateSniper, and on the Home screen press **Connect Telegram**. It opens the bot with a one-time code; press **Start** and the page shows **On**. **Send test** checks it end to end.
 
 Messages go out when a deposit confirms, a snipe pays out, a refund lands, or something fails. Send `/stop` to the bot to turn them off. The server long-polls Telegram rather than using a webhook, so it works the same on your laptop and on Render, but only one server can use a given bot at a time. Guests can't connect: alerts follow a wallet, and all guests share one demo owner.
 
