@@ -6,6 +6,7 @@ import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js'
 import { getRates } from './services/reflector.js';
 import { txSucceeded } from './services/treasury.js';
 import { listSnipes, transitionSnipe, updateSnipe } from './store.js';
+import type { Snipe, TriggerReason } from './types.js';
 
 export const workerState = {
   enabled: config.worker.enabled,
@@ -17,6 +18,14 @@ export const workerState = {
   executed: 0,
 };
 
+// Target first: if the rate is good and the deadline also passed, it's still a hit.
+function triggerFor(snipe: Snipe, rate: number): TriggerReason | null {
+  if (rate >= snipe.targetRate) return 'target';
+  if (snipe.floorRate !== undefined && rate <= snipe.floorRate) return 'stop-loss';
+  if (snipe.sendBy && Date.now() >= Date.parse(snipe.sendBy)) return 'deadline';
+  return null;
+}
+
 async function checkSnipes() {
   const watching = (await listSnipes()).filter((s) => s.status === 'WATCHING');
   if (watching.length === 0) return;
@@ -27,10 +36,11 @@ async function checkSnipes() {
     const rate = snap.rates.find((r) => r.pair === snipe.pair);
     // never fire on cached or hardcoded numbers, only on a fresh oracle read
     if (!rate || rate.source !== 'reflector') continue;
-    if (rate.value < snipe.targetRate) continue;
+    const reason = triggerFor(snipe, rate.value);
+    if (!reason) continue;
 
     try {
-      const done = await executeSnipe(snipe.id, { by: 'oracle', rate: rate.value });
+      const done = await executeSnipe(snipe.id, { by: 'oracle', reason, rate: rate.value });
       if (done.status === 'EXECUTED') workerState.executed++;
     } catch (err) {
       // someone pressed the demo button on it between our read and now

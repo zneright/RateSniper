@@ -22,6 +22,8 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - You fund the snipe from that wallet. The app builds one payment into the vault, your Cavos wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
+- Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
+- The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Vault adds those up.
 - You get the transaction link. The app also shows a toast if it happens while you have it open.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
@@ -71,7 +73,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
 - **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again.
 - **Never paying twice.** A snipe moves from `WATCHING` to `EXECUTING` with a compare-and-set, so the worker and the demo button can't both fire it. Fystack gets the same idempotency key on every retry. The treasury path saves the transaction hash before broadcasting, and after a crash it checks Horizon for that hash before trying again.
-- **Never firing on a stale price.** The worker only acts on a fresh oracle read. Cached or fallback prices are shown in the UI, labelled as such, and are never used to trigger a payout.
+- **Never firing on a stale price.** The worker only acts on a fresh oracle read, and that includes deadlines and stop-losses: a missed deadline waits for a real price rather than sending at a cached one. Cached or fallback prices are shown in the UI, labelled as such, and are never used to trigger a payout.
 - **Pending isn't failed.** If a Fystack withdrawal needs a human approval, or a status check times out, the snipe stays pending and the worker keeps checking until Fystack gives a final answer.
 
 ### Honest notes

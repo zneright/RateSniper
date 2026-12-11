@@ -26,6 +26,8 @@ export interface PayoutReceipt {
 }
 
 // The user's own funds, sent from their wallet to the vault before the snipe goes live.
+export type TriggerReason = 'target' | 'deadline' | 'stop-loss';
+
 export interface Deposit {
   asset: 'XLM';
   amount: string; // 7 decimals, exactly what the signed payment must carry
@@ -51,7 +53,13 @@ export interface Snipe {
   createdAt: string;
   // generated at creation so retries of the same snipe can never pay twice
   idempotencyKey: string;
+  // optional safety nets: send anyway once this time passes, or once the rate falls to the floor
+  sendBy?: string;
+  floorRate?: number;
+  // the live rate when the snipe was made, so a payout can show what waiting was worth
+  createdRate?: number;
   triggeredBy?: 'oracle' | 'demo';
+  triggerReason?: TriggerReason;
   triggeredAt?: string;
   executedAt?: string;
   cancelledAt?: string;

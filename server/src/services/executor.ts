@@ -1,5 +1,5 @@
 import { getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
-import type { Snipe } from '../types.js';
+import type { Snipe, TriggerReason } from '../types.js';
 import { executePayout, executeRefund } from './payout.js';
 import { describe } from './treasury.js';
 
@@ -7,6 +7,7 @@ export class SnipeStateError extends Error {}
 
 interface Trigger {
   by: 'oracle' | 'demo';
+  reason: TriggerReason;
   rate: number;
 }
 
@@ -14,6 +15,7 @@ export async function executeSnipe(id: string, trigger: Trigger): Promise<Snipe>
   const claimed = await transitionSnipe(id, 'WATCHING', {
     status: 'EXECUTING',
     triggeredBy: trigger.by,
+    triggerReason: trigger.reason,
     triggeredAt: new Date().toISOString(),
     executedRate: trigger.rate,
   });
@@ -25,7 +27,7 @@ export async function executeSnipe(id: string, trigger: Trigger): Promise<Snipe>
     throw new SnipeStateError(`Snipe is already ${current.status.toLowerCase()}`);
   }
 
-  console.log(`[exec] ${claimed.id} ${claimed.pair} >= ${claimed.targetRate} hit at ${trigger.rate} (${trigger.by})`);
+  console.log(`[exec] ${claimed.id} ${claimed.pair} ${trigger.reason} at ${trigger.rate} (${trigger.by})`);
   return pay(claimed);
 }
 

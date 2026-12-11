@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast';
 import { cancelSnipe, createSnipe, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
-import { formatRate } from '../lib/format';
+import { formatRate, formatSavings, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
 
 const PROVIDER = { fystack: 'Fystack', 'stellar-testnet': 'the testnet treasury' } as const;
@@ -17,7 +17,9 @@ function paidLine(s: Snipe) {
   if (!p) return undefined;
   const amount = Number(p.amount);
   const sent = Number.isFinite(amount) ? `${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${p.asset}` : p.asset;
-  return `${s.pair} hit ${formatRate(s.pair, s.executedRate)}. Sent ${sent} via ${PROVIDER[p.provider]}.`;
+  const sv = savingsOf(s);
+  const extra = sv && sv.value !== undefined ? ` ${formatSavings(sv)}.` : '';
+  return `${s.pair} at ${formatRate(s.pair, s.executedRate)}. Sent ${sent} via ${PROVIDER[p.provider]}.${extra}`;
 }
 
 // The server owns snipes. We poll so executions done by the background worker
@@ -49,7 +51,14 @@ export function useSnipes(owner: string, signXdr?: (xdr: string) => Promise<stri
         if (s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS') {
           toast({
             tone: 'ok',
-            title: s.triggeredBy === 'oracle' && wasPayout !== 'PENDING' ? 'Target hit, payout sent' : 'Payout confirmed',
+            title:
+              s.triggeredBy === 'oracle' && wasPayout !== 'PENDING'
+                ? s.triggerReason === 'stop-loss'
+                  ? 'Stop-loss hit, payout sent'
+                  : s.triggerReason === 'deadline'
+                    ? 'Deadline reached, payout sent'
+                    : 'Target hit, payout sent'
+                : 'Payout confirmed',
             body: paidLine(s),
             link: s.payout.explorerUrl ? { href: s.payout.explorerUrl, label: 'View transaction' } : undefined,
           });

@@ -214,7 +214,7 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
         <p className="mt-1 text-muted">
           {wallet.hasPasskey
             ? 'Use the passkey you added to bring your wallet key to this browser.'
-            : 'Your wallet key lives in the browser you first signed in with. Open RateSniper there and add a passkey, then use it here. Balances still show, but deposits need the key.'}
+            : 'Your wallet key lives in the browser you first signed in with. Make deposits from that browser. Balances still show here.'}
         </p>
         {wallet.hasPasskey && (
           <Button
@@ -226,17 +226,6 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
             Use my passkey
           </Button>
         )}
-      </div>
-    );
-  }
-
-  if (wallet.deviceReady && !wallet.hasPasskey && wallet.passkeySupported) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5 text-[13px]">
-        <p className="text-muted">Add a passkey to use this wallet from other browsers too.</p>
-        <Button size="sm" variant="ghost" loading={wallet.passkeyPending} onClick={() => run(wallet.addPasskey, 'Passkey added')}>
-          Add passkey
-        </Button>
       </div>
     );
   }

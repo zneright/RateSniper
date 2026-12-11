@@ -1,6 +1,17 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
-import { describeRecipient, formatAmount, formatDateTime, formatPct, formatRate, shortAddress, timeAgo } from '../lib/format';
+import {
+  REASON_LABEL,
+  describeRecipient,
+  formatAmount,
+  formatDateTime,
+  formatPct,
+  formatRate,
+  formatSavings,
+  savingsOf,
+  shortAddress,
+  timeAgo,
+} from '../lib/format';
 import type { RateMap, Snipe } from '../lib/types';
 
 type Filter = 'all' | 'watching' | 'executed';
@@ -173,6 +184,7 @@ export function Snipes({
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className="text-muted">{s.pair}</span>{' '}
                       <span className="num font-medium">≥ {formatRate(s.pair, s.targetRate)}</span>
+                      <SafetyNets snipe={s} />
                       {s.status === 'WATCHING' && <Distance snipe={s} rate={rates[s.pair]?.value} />}
                     </td>
                     <td className="num px-5 py-3.5 text-right whitespace-nowrap">
@@ -232,6 +244,22 @@ export function Snipes({
       </Card>
     </div>
   );
+}
+
+function SafetyNets({ snipe: s }: { snipe: Snipe }) {
+  if (s.floorRate === undefined && !s.sendBy) return null;
+  const parts = [
+    s.floorRate !== undefined && `or ≤ ${formatRate(s.pair, s.floorRate)}`,
+    s.sendBy &&
+      `by ${new Date(s.sendBy).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
+  ].filter(Boolean);
+  return <div className="num mt-0.5 text-xs text-muted">{parts.join(' · ')}</div>;
+}
+
+function SavingsLine({ snipe }: { snipe: Snipe }) {
+  const sv = savingsOf(snipe);
+  if (!sv || Math.abs(sv.pct) < 0.005) return null;
+  return <div className={`num text-xs ${sv.pct >= 0 ? 'text-positive' : 'text-negative'}`}>{formatSavings(sv)}</div>;
 }
 
 function Distance({ snipe, rate }: { snipe: Snipe; rate?: number }) {
@@ -306,10 +334,14 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
   return (
     <div className="space-y-1">
       <div className="whitespace-nowrap">
+        {s.triggerReason && s.triggerReason !== 'target' && (
+          <span className={s.triggerReason === 'stop-loss' ? 'text-negative' : 'text-warn'}>{REASON_LABEL[s.triggerReason]} </span>
+        )}
         @ <span className="num text-fg">{formatRate(s.pair, s.executedRate)}</span>
         {s.executedAt && <> · {timeAgo(s.executedAt)}</>}
         {s.triggeredBy === 'demo' && <span className="ml-1.5 text-[11px] text-faint">demo</span>}
       </div>
+      <SavingsLine snipe={s} />
       {p && (
         <div className="flex flex-wrap items-center gap-x-2 text-xs">
           {p.explorerUrl ? (

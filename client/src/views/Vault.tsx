@@ -3,7 +3,7 @@ import { RateChart } from '../components/RateChart';
 import { Button, Card, CardHeader, Segmented } from '../components/ui';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { PAIRS } from '../lib/pairs';
-import { formatAmount, formatPct, formatRate } from '../lib/format';
+import { formatAmount, formatPct, formatRate, savingsOf } from '../lib/format';
 import { explorerContractUrl } from '../lib/stellar';
 import type { HistoryRange, Pair, RateMap, Snipe } from '../lib/types';
 
@@ -46,6 +46,14 @@ export function Vault({
     .slice(0, 3)
     .map((value, i) => ({ value, label: 'Snipe', active: i === 0 }));
 
+  // what waiting earned, per local currency, across every executed snipe
+  const saved = new Map<string, number>();
+  for (const s of executed) {
+    const sv = savingsOf(s);
+    if (sv?.value !== undefined && sv.prefix) saved.set(sv.prefix, (saved.get(sv.prefix) ?? 0) + sv.value);
+  }
+  const savedText = [...saved].map(([p, v]) => `${v < 0 ? '−' : ''}${p}${formatAmount(Math.abs(v))}`).join(' · ');
+
   const count = (n: number) => (loading && snipes.length === 0 ? '—' : String(n));
 
   return (
@@ -58,6 +66,11 @@ export function Vault({
           <div className="divide-y divide-line">
             <Stat label="Watching" value={count(watching.length)} sub={held > 0 ? `${formatAmount(locked)} USDC · ${formatAmount(held)} XLM in vault` : `${formatAmount(locked)} USDC queued`} />
             <Stat label="Executed" value={count(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
+            <Stat
+              label="Saved by waiting"
+              value={savedText || '—'}
+              sub={savedText ? 'vs the rate when each snipe was set' : 'Shows once a snipe pays out'}
+            />
           </div>
         </Card>
       </div>

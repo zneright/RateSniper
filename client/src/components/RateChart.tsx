@@ -8,6 +8,8 @@ export interface ChartTarget {
   label?: string;
   // the one being edited or looked at; others are drawn quieter
   active?: boolean;
+  // a stop-loss floor rather than a target
+  floor?: boolean;
 }
 
 const PAD = { top: 14, right: 64, bottom: 24, left: 4 };
@@ -195,9 +197,9 @@ export function RateChart({
             const off = t.value > chart.hi ? 'up' : t.value < chart.lo ? 'down' : null;
             const ty = chart.clampY(t.value);
             const gap = ((t.value - chart.last) / chart.last) * 100;
-            const color = t.active ? 'var(--color-positive)' : 'var(--color-faint)';
+            const color = t.floor ? 'var(--color-negative)' : t.active ? 'var(--color-positive)' : 'var(--color-faint)';
             return (
-              <g key={`${t.value}-${i}`} opacity={t.active ? 1 : 0.8}>
+              <g key={`${t.value}-${i}`} opacity={t.active || t.floor ? 1 : 0.8}>
                 <line
                   x1={PAD.left}
                   x2={PAD.left + chart.innerW}

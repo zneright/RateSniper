@@ -51,11 +51,7 @@ export function useWallet() {
     isAuthenticated: cavos.isAuthenticated,
     connecting: cavos.isLoading || cavos.walletStatus.isDeploying,
     needsDeviceApproval: cavos.walletStatus.needsDeviceApproval,
-    deviceReady: cavos.walletStatus.isReady,
     hasPasskey: cavos.walletStatus.hasPasskey,
-    passkeySupported: cavos.passkeySupported,
-    // on a browser that holds the key: lets other browsers be approved later
-    addPasskey: () => withPasskey(cavos.enrollPasskeyDefault),
     // on a browser that doesn't: restore the key from the synced passkey
     approveWithPasskey: () => withPasskey(cavos.approveDeviceWithPasskey),
     passkeyPending,

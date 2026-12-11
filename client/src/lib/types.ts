@@ -42,7 +42,11 @@ export interface Snipe {
   status: SnipeStatus;
   createdAt: string;
   idempotencyKey: string;
+  sendBy?: string;
+  floorRate?: number;
+  createdRate?: number;
   triggeredBy?: 'oracle' | 'demo';
+  triggerReason?: 'target' | 'deadline' | 'stop-loss';
   triggeredAt?: string;
   executedAt?: string;
   cancelledAt?: string;
@@ -53,7 +57,7 @@ export interface Snipe {
   error?: string;
 }
 
-export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient'>;
+export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient' | 'sendBy' | 'floorRate'>;
 
 export type RateSource = 'reflector' | 'cache' | 'fallback';
 

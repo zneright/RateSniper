@@ -1,5 +1,5 @@
 import { PAIR_BY_ID } from './pairs';
-import type { Pair, Recipient } from './types';
+import type { Pair, Recipient, Snipe } from './types';
 
 export function formatRate(pair: Pair, value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
@@ -66,3 +66,27 @@ export function timeAgo(iso: string, now = Date.now()): string {
 }
 
 export const STELLAR_ADDRESS_RE = /^G[A-Z2-7]{55}$/;
+
+export interface Savings {
+  pct: number;
+  // in the quote currency (₱, ₺), only for pairs priced per USD
+  value?: number;
+  prefix?: string;
+}
+
+// What waiting was worth: the payout rate against the rate when the snipe was set.
+export function savingsOf(s: Snipe): Savings | null {
+  if (s.status !== 'EXECUTED' || !s.createdRate || !s.executedRate) return null;
+  const info = PAIR_BY_ID[s.pair];
+  const pct = ((s.executedRate - s.createdRate) / s.createdRate) * 100;
+  if (info.base !== 'USD') return { pct };
+  return { pct, value: s.amount * (s.executedRate - s.createdRate), prefix: info.prefix };
+}
+
+export function formatSavings(sv: Savings): string {
+  if (sv.value === undefined) return `${formatPct(sv.pct)} vs when you set it`;
+  const sign = sv.value >= 0 ? '+' : '−';
+  return `${sign}${sv.prefix}${formatAmount(Math.abs(sv.value))} vs when you set it`;
+}
+
+export const REASON_LABEL = { target: 'Target hit', deadline: 'Deadline', 'stop-loss': 'Stop-loss' } as const;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
+import { getRate } from '../services/reflector.js';
 import { buildDepositXdr, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { getSnipe, insertSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
@@ -9,6 +10,7 @@ import { PAIRS, type Pair, type Recipient, type Snipe } from '../types.js';
 export const snipesRouter = Router();
 
 const MAX_AMOUNT = 10_000;
+const MAX_SEND_BY_DAYS = 90;
 
 type Body = Record<string, unknown>;
 
@@ -50,12 +52,30 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   const recipient = parseRecipient(body.recipient);
   if (typeof recipient === 'string') return recipient;
 
+  let sendBy: string | undefined;
+  if (body.sendBy != null && body.sendBy !== '') {
+    const t = Date.parse(String(body.sendBy));
+    if (!Number.isFinite(t)) return 'sendBy must be a date';
+    if (t < Date.now() + 60_000) return 'sendBy must be at least a minute from now';
+    if (t > Date.now() + MAX_SEND_BY_DAYS * 86_400_000) return `sendBy can be at most ${MAX_SEND_BY_DAYS} days out`;
+    sendBy = new Date(t).toISOString();
+  }
+
+  let floorRate: number | undefined;
+  if (body.floorRate != null && body.floorRate !== '') {
+    floorRate = Number(body.floorRate);
+    if (!Number.isFinite(floorRate) || floorRate <= 0) return 'floorRate must be a positive number';
+    if (floorRate >= targetRate) return 'floorRate has to be below the target rate';
+  }
+
   return {
     owner,
     pair,
     amount: Math.round(amount * 100) / 100,
     targetRate,
     recipient,
+    sendBy,
+    floorRate,
   };
 }
 
@@ -78,6 +98,8 @@ snipesRouter.post('/', async (req, res, next) => {
       return;
     }
     const id = randomUUID();
+    // best effort: a missing reference rate only means no savings line later
+    const now = await getRate(parsed.pair).catch(() => null);
     // a signed-in user funds the snipe from their own wallet before it goes live;
     // guest snipes stay an unfunded demo so the flow can be tried without an account
     const funded = parsed.owner !== 'guest';
@@ -87,6 +109,7 @@ snipesRouter.post('/', async (req, res, next) => {
       status: funded ? 'AWAITING_DEPOSIT' : 'WATCHING',
       createdAt: new Date().toISOString(),
       idempotencyKey: randomUUID(),
+      createdRate: now && now.source !== 'fallback' ? now.value : undefined,
       deposit: funded ? await planDeposit(id, parsed.amount) : undefined,
     });
     res.status(201).json(snipe);
@@ -163,7 +186,7 @@ snipesRouter.post('/:id/simulate', async (req, res, next) => {
       res.status(404).json({ error: 'Snipe not found' });
       return;
     }
-    const updated = await executeSnipe(snipe.id, { by: 'demo', rate: snipe.targetRate });
+    const updated = await executeSnipe(snipe.id, { by: 'demo', reason: 'target', rate: snipe.targetRate });
     res.json(updated);
   } catch (err) {
     if (err instanceof SnipeStateError) {
