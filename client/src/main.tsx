@@ -18,6 +18,10 @@ createRoot(document.getElementById('root')!).render(
         network: 'testnet',
         // derives the device key slot, never change it once users exist
         appSalt: 'ratesniper-v1',
+        // Cavos keeps an encrypted copy of the wallet key tied to the login, so signing in on
+        // another browser brings the wallet over. Only turn this on once hardware-isolated
+        // recovery is enabled for the environment in the Cavos dashboard (Complete plan).
+        socialRecovery: import.meta.env.VITE_CAVOS_SOCIAL_RECOVERY === 'true',
       }}
       modal={{
         appName: 'RateSniper',

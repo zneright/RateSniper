@@ -111,6 +111,7 @@ The server works with an empty `.env`. With no Fystack keys it pays out from a t
 
 1. Create an app at [cavos.xyz](https://cavos.xyz) and put its ID in `client/.env` as `VITE_CAVOS_APP_ID`.
 2. In the app settings, add `http://localhost:5173` as an allowed web origin and `http://localhost:5173/` (with the trailing slash) as a callback URL. Without both, Google login fails with "redirect_uri is not registered".
+3. Optional: by default a wallet's key lives in the browser that created it, so another browser can see the balance but can't sign. Cavos fixes that with **hardware-isolated recovery** (Dashboard → App → Environments; part of their Complete plan). Turn it on there, then set `VITE_CAVOS_SOCIAL_RECOVERY=true` in `client/.env` (and on Vercel). The app then restores the wallet on any browser the user signs in on.
 
 ### Fystack (optional, sandbox only)
 

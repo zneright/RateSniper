@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Wallet } from '../hooks/useWallet';
 import { formatAmount } from '../lib/format';
 import { explorerAccountUrl, fundWithFriendbot, type AccountBalances } from '../lib/stellar';
@@ -195,40 +195,103 @@ function Empty({
 }
 
 // Cavos keeps the wallet key in the browser that created it. Another browser can
-// only sign once a passkey brings the key over.
+// A browser that hasn't held this wallet before needs its key. With social recovery on,
+// Cavos restores it from the login on its own; this shows that happening and the rare way out.
 function DeviceNotice({ wallet }: { wallet: Wallet }) {
   const toast = useToast();
-  const run = async (fn: () => Promise<void>, done: string) => {
-    try {
-      await fn();
-      toast({ tone: 'ok', title: done });
-    } catch (err) {
-      toast({ tone: 'error', title: 'Passkey step failed', body: errorText(err) });
-    }
-  };
+  const [error, setError] = useState<string | null>(null);
+  const tried = useRef(false);
+  const { needsDeviceApproval, deviceAuthorization, authorizeDevice } = wallet;
 
-  if (wallet.needsDeviceApproval) {
+  const restore = useCallback(async () => {
+    setError(null);
+    try {
+      await authorizeDevice();
+      toast({ tone: 'ok', title: 'This browser is ready', body: 'Your wallet can sign here now.' });
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }, [authorizeDevice, toast]);
+
+  useEffect(() => {
+    if (!needsDeviceApproval) {
+      tried.current = false;
+      return;
+    }
+    if (deviceAuthorization !== 'enclave' || tried.current) return;
+    tried.current = true;
+    void restore();
+  }, [needsDeviceApproval, deviceAuthorization, restore]);
+
+  if (!needsDeviceApproval) return null;
+
+  if (deviceAuthorization === 'enclave' && !error) {
     return (
-      <div className="rounded-md border border-warn/25 bg-warn/[0.06] px-3 py-3 text-[13px]">
-        <p className="text-warn">This browser can't sign for your wallet yet</p>
-        <p className="mt-1 text-muted">
-          {wallet.hasPasskey
-            ? 'Use the passkey you added to bring your wallet key to this browser.'
-            : 'Your wallet key lives in the browser you first signed in with. Make deposits from that browser. Balances still show here.'}
-        </p>
-        {wallet.hasPasskey && (
-          <Button
-            size="sm"
-            className="mt-3"
-            loading={wallet.passkeyPending}
-            onClick={() => run(wallet.approveWithPasskey, 'This browser can sign now')}
-          >
-            Use my passkey
-          </Button>
-        )}
-      </div>
+      <Notice tone="muted" title="Setting up this browser…">
+        Bringing your wallet over from your login. This takes a few seconds.
+      </Notice>
     );
   }
 
-  return null;
+  if (deviceAuthorization === 'enclave') {
+    return (
+      <Notice tone="warn" title="Couldn't set up this browser">
+        {wallet.backedUp
+          ? error
+          : 'This wallet was made before backups were on. Open RateSniper once in the browser you first signed in with, and it will back itself up. Then this browser works too.'}
+        <Button size="sm" className="mt-3" loading={wallet.authorizingDevice} onClick={restore}>
+          Try again
+        </Button>
+      </Notice>
+    );
+  }
+
+  if (deviceAuthorization === 'enclave-needs-login') {
+    return (
+      <Notice tone="warn" title="Sign in again to use this browser">
+        Your session here is older than the backup, so it can't unlock the wallet. A fresh sign-in fixes it.
+        <Button size="sm" className="mt-3" onClick={() => void wallet.signInAgain()}>
+          Sign in again
+        </Button>
+      </Notice>
+    );
+  }
+
+  return (
+    <Notice tone="warn" title="This browser can't sign for your wallet yet">
+      {wallet.hasPasskey
+        ? 'Use the passkey you added to bring your wallet key to this browser.'
+        : 'Your wallet key lives in the browser you first signed in with. Make deposits from that browser. Balances still show here.'}
+      {wallet.hasPasskey && (
+        <Button
+          size="sm"
+          className="mt-3"
+          loading={wallet.passkeyPending}
+          onClick={async () => {
+            try {
+              await wallet.approveWithPasskey();
+              toast({ tone: 'ok', title: 'This browser can sign now' });
+            } catch (err) {
+              toast({ tone: 'error', title: 'Passkey step failed', body: errorText(err) });
+            }
+          }}
+        >
+          Use my passkey
+        </Button>
+      )}
+    </Notice>
+  );
+}
+
+function Notice({ tone, title, children }: { tone: 'warn' | 'muted'; title: string; children: ReactNode }) {
+  const box = tone === 'warn' ? 'border-warn/25 bg-warn/[0.06]' : 'border-line bg-raised';
+  return (
+    <div className={`rounded-md border px-3 py-3 text-[13px] ${box}`}>
+      <p className={`flex items-center gap-2 ${tone === 'warn' ? 'text-warn' : 'text-fg'}`}>
+        {tone === 'muted' && <Spinner />}
+        {title}
+      </p>
+      <div className="mt-1 text-muted">{children}</div>
+    </div>
+  );
 }
