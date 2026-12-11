@@ -72,3 +72,18 @@ export const cancelSnipe = (id: string) => api<Snipe>(`/api/snipes/${id}/cancel`
 // a Fystack payout polls for up to ~25s on the server before answering
 export const simulateSnipe = (id: string) =>
   api<Snipe>(`/api/snipes/${id}/simulate`, { method: 'POST', timeoutMs: 60_000 });
+
+export interface TelegramStatus {
+  enabled: boolean;
+  bot: string | null;
+  linked: boolean;
+  name?: string;
+  linkedAt?: string;
+}
+
+export const getTelegram = (owner: string) => api<TelegramStatus>(`/api/telegram?owner=${encodeURIComponent(owner)}`);
+export const linkTelegram = (owner: string) =>
+  api<{ code: string; url: string; expiresInMin: number }>('/api/telegram/link', { method: 'POST', body: JSON.stringify({ owner }) });
+export const testTelegram = (owner: string) => api<{ ok: true }>('/api/telegram/test', { method: 'POST', body: JSON.stringify({ owner }) });
+export const unlinkTelegram = (owner: string) =>
+  api<{ removed: boolean }>(`/api/telegram?owner=${encodeURIComponent(owner)}`, { method: 'DELETE' });

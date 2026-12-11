@@ -1,3 +1,4 @@
+import { TelegramAlerts } from './components/TelegramAlerts';
 import { AccountCard } from './components/AccountCard';
 import { Header } from './components/Header';
 import { RateStrip } from './components/RateStrip';
@@ -48,6 +49,7 @@ export default function App() {
                 onRefresh={refresh}
               />
             }
+            alerts={<TelegramAlerts owner={wallet.address} />}
             rates={rates}
             snipes={snipes}
             loading={snipeState.loading}

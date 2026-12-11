@@ -19,12 +19,14 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 export function Vault({
   account,
+  alerts,
   rates,
   snipes,
   loading,
   onNewSnipe,
 }: {
   account: ReactNode;
+  alerts?: ReactNode;
   rates: RateMap;
   snipes: Snipe[];
   loading?: boolean;
@@ -74,6 +76,8 @@ export function Vault({
           </div>
         </Card>
       </div>
+
+      {alerts}
 
       <Card>
         <header className="flex flex-col gap-3 border-b border-line px-5 py-4 md:flex-row md:items-start md:justify-between">

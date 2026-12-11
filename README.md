@@ -24,7 +24,7 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
 - The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Vault adds those up.
-- You get the transaction link. The app also shows a toast if it happens while you have it open.
+- You get the transaction link. The app shows a toast if it happens while you have it open, and if you connected Telegram, a message on your phone with the rate, the amount and what waiting saved you.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
 Recipients can be a Stellar address or a bank account. Bank payouts settle on Stellar into an off-ramp account. The last step into the actual bank is simulated, because this is all sandbox.
@@ -121,7 +121,15 @@ The server works with an empty `.env`. With no Fystack keys it pays out from a t
 5. Turn on 2FA for your account. Fystack asks for it on manual approvals.
 6. **Auto-approve payouts:** go to Wallet → Settings → **Policy rules** → Create Policy. Add a rule with **Trigger action** `Withdrawal create`, **Effect** `ALLOW`, and the condition **Withdrawal · Asset Symbol** is any of `XLM`. Attach it to your wallet and enable it. Withdrawals that don't match the rule still wait for an approval.
 
-With the keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If Fystack errors, the payout falls back to the testnet treasury, and the receipt notes it. Set `PAYOUT_PROVIDER=fystack` to turn off the fallback.
+### Telegram alerts (optional)
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and pick a name. It gives you a token.
+2. Put it in `server/.env` as `TELEGRAM_BOT_TOKEN` and restart the server. The log says `[telegram] polling as @yourbot`.
+3. Sign in to RateSniper, and on the Vault page press **Connect Telegram**. It opens the bot with a one-time code; press **Start** and the page shows **On**. **Send test** checks it end to end.
+
+Messages go out when a deposit confirms, a snipe pays out, a refund lands, or something fails. Send `/stop` to the bot to turn them off. The server long-polls Telegram rather than using a webhook, so it works the same on your laptop and on Render, but only one server can use a given bot at a time. Guests can't connect: alerts follow a wallet, and all guests share one demo owner.
+
+With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If Fystack errors, the payout falls back to the testnet treasury, and the receipt notes it. Set `PAYOUT_PROVIDER=fystack` to turn off the fallback.
 
 ---
 

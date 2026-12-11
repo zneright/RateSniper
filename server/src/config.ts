@@ -34,6 +34,13 @@ export const config = {
     historyFile: dataPath('RATES_HISTORY_FILE', 'rates-history.json'),
   },
 
+  telegram: {
+    // from @BotFather. Leave empty and alerts are simply off.
+    botToken: env('TELEGRAM_BOT_TOKEN'),
+    apiBase: env('TELEGRAM_API_BASE', 'https://api.telegram.org'),
+    linksFile: dataPath('TELEGRAM_FILE', 'telegram.json'),
+  },
+
   worker: {
     cron: env('WORKER_CRON', '* * * * *'),
     enabled: env('WORKER_ENABLED', 'true') !== 'false',

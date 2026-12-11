@@ -43,6 +43,24 @@ export async function ensureStore(): Promise<void> {
   });
 }
 
+type ChangeListener = (prev: Snipe, next: Snipe) => void;
+const listeners: ChangeListener[] = [];
+
+// Called after every saved update, so side effects like alerts see each change exactly once.
+export function onSnipeChange(fn: ChangeListener) {
+  listeners.push(fn);
+}
+
+function emit(prev: Snipe, next: Snipe) {
+  for (const fn of listeners) {
+    try {
+      fn(prev, next);
+    } catch (err) {
+      console.warn('[store] change listener failed:', (err as Error).message);
+    }
+  }
+}
+
 export function listSnipes(): Promise<Snipe[]> {
   return serialize(load);
 }
@@ -69,8 +87,10 @@ export function updateSnipe(
     const all = await load();
     const idx = all.findIndex((s) => s.id === id);
     if (idx === -1) return undefined;
-    all[idx] = { ...all[idx], ...patch };
+    const prev = all[idx];
+    all[idx] = { ...prev, ...patch };
     await save(all);
+    emit(prev, all[idx]);
     return all[idx];
   });
 }
@@ -87,8 +107,10 @@ export function transitionSnipe(
     const all = await load();
     const idx = all.findIndex((s) => s.id === id);
     if (idx === -1 || !allowed.includes(all[idx].status)) return undefined;
-    all[idx] = { ...all[idx], ...patch };
+    const prev = all[idx];
+    all[idx] = { ...prev, ...patch };
     await save(all);
+    emit(prev, all[idx]);
     return all[idx];
   });
 }

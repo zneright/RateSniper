@@ -5,8 +5,11 @@ import { ensureStore } from './store.js';
 import { healthRouter } from './routes/health.js';
 import { ratesRouter } from './routes/rates.js';
 import { snipesRouter } from './routes/snipes.js';
+import { telegramRouter } from './routes/telegram.js';
+import { startAlerts } from './services/alerts.js';
 import { backfillHistory } from './services/history.js';
 import { getRates } from './services/reflector.js';
+import { startTelegram } from './services/telegram.js';
 import { ensureTreasury } from './services/treasury.js';
 import { startWorker } from './worker.js';
 
@@ -18,6 +21,7 @@ app.use(express.json({ limit: '32kb' }));
 app.use('/api/health', healthRouter);
 app.use('/api/rates', ratesRouter);
 app.use('/api/snipes', snipesRouter);
+app.use('/api/telegram', telegramRouter);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
@@ -48,6 +52,9 @@ app.listen(config.port, (err?: Error) => {
 
   // the treasury doubles as the bank/QR settlement account, so set it up either way
   ensureTreasury().catch((err) => console.warn('[treasury] setup failed, will retry on first payout:', err.message));
+
+  startAlerts();
+  startTelegram().catch((err) => console.warn('[telegram] stopped:', err.message));
 
   startWorker().catch((err) => console.error('[worker] failed to start:', err));
 });
