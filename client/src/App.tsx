@@ -66,6 +66,7 @@ export default function App() {
         {view === 'snipes' && (
           <Snipes
             snipes={snipes}
+            rates={rates}
             loading={snipeState.loading}
             error={snipeState.error}
             pending={pending}

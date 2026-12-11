@@ -31,6 +31,7 @@ export const config = {
     cacheTtlMs: Number(env('RATES_CACHE_TTL_MS', '30000')),
     timeoutMs: Number(env('RATES_TIMEOUT_MS', '8000')),
     cacheFile: dataPath('RATES_CACHE_FILE', 'rates-cache.json'),
+    historyFile: dataPath('RATES_HISTORY_FILE', 'rates-history.json'),
   },
 
   worker: {

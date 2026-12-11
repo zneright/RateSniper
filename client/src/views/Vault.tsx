@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
-import { Button, Card, CardHeader } from '../components/ui';
+import { useState, type ReactNode } from 'react';
+import { RateChart } from '../components/RateChart';
+import { Button, Card, CardHeader, Segmented } from '../components/ui';
+import { useRateHistory } from '../hooks/useRateHistory';
 import { PAIRS } from '../lib/pairs';
 import { formatAmount, formatPct, formatRate } from '../lib/format';
 import { explorerContractUrl } from '../lib/stellar';
-import type { RateMap, Snipe } from '../lib/types';
+import type { HistoryRange, Pair, RateMap, Snipe } from '../lib/types';
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -32,6 +34,17 @@ export function Vault({
   const executed = snipes.filter((s) => s.status === 'EXECUTED');
   const sent = executed.reduce((sum, s) => sum + s.amount, 0);
   const locked = watching.reduce((sum, s) => sum + s.amount, 0);
+  const [chartPair, setChartPair] = useState<Pair>('USD/PHP');
+  const [range, setRange] = useState<HistoryRange>('24h');
+  const history = useRateHistory(chartPair, range);
+  const chartRate = rates[chartPair]?.value;
+  const chartTargets = watching
+    .filter((s) => s.pair === chartPair)
+    .map((s) => s.targetRate)
+    .sort((a, b) => Math.abs(a - (chartRate ?? a)) - Math.abs(b - (chartRate ?? b)))
+    .slice(0, 3)
+    .map((value, i) => ({ value, label: 'Snipe', active: i === 0 }));
+
   const count = (n: number) => (loading && snipes.length === 0 ? '—' : String(n));
 
   return (
@@ -47,6 +60,46 @@ export function Vault({
           </div>
         </Card>
       </div>
+
+      <Card>
+        <header className="flex flex-col gap-3 border-b border-line px-5 py-4 md:flex-row md:items-start md:justify-between">
+          <div>
+            <h2 className="text-sm font-medium">Price history</h2>
+            <p className="mt-0.5 text-[13px] text-muted">
+              {chartTargets.length
+                ? 'Dashed lines are your watching snipes. One fires when the price reaches it.'
+                : 'Reflector oracle rounds, one every 5 minutes.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Segmented<Pair>
+              value={chartPair}
+              onChange={setChartPair}
+              options={PAIRS.map((p) => ({ value: p.id, label: p.id }))}
+            />
+            <Segmented<HistoryRange>
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: '24h', label: '24h' },
+                { value: '7d', label: '7d' },
+              ]}
+            />
+          </div>
+        </header>
+        <div className="px-5 pt-4 pb-3">
+          <RateChart
+            pair={chartPair}
+            range={range}
+            points={history.points}
+            current={chartRate}
+            targets={chartTargets}
+            loading={history.loading}
+            error={history.error}
+            height={240}
+          />
+        </div>
+      </Card>
 
       <Card>
         <CardHeader

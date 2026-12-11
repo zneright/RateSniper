@@ -5,6 +5,7 @@ import { ensureStore } from './store.js';
 import { healthRouter } from './routes/health.js';
 import { ratesRouter } from './routes/rates.js';
 import { snipesRouter } from './routes/snipes.js';
+import { backfillHistory } from './services/history.js';
 import { getRates } from './services/reflector.js';
 import { ensureTreasury } from './services/treasury.js';
 import { startWorker } from './worker.js';
@@ -43,6 +44,7 @@ app.listen(config.port, (err?: Error) => {
   getRates()
     .then((s) => console.log(`[reflector] warm: ${s.rates.map((r) => `${r.pair}=${r.value.toFixed(4)} (${r.source})`).join(', ')}`))
     .catch((err) => console.warn('[reflector] warmup failed:', err.message));
+  void backfillHistory();
 
   // the treasury doubles as the bank/QR settlement account, so set it up either way
   ensureTreasury().catch((err) => console.warn('[treasury] setup failed, will retry on first payout:', err.message));

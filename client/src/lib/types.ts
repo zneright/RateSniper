@@ -59,3 +59,10 @@ export interface RatesSnapshot {
   updatedAt: string;
   stale: boolean;
 }
+
+export interface PricePoint {
+  t: number; // unix seconds
+  v: number;
+}
+
+export type HistoryRange = '24h' | '7d';

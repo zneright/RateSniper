@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { RateChart } from '../components/RateChart';
 import { Button, Card, CardHeader, Field, Input, Segmented, Select } from '../components/ui';
+import { useRateHistory } from '../hooks/useRateHistory';
 import { PAIRS, PAIR_BY_ID } from '../lib/pairs';
 import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/format';
-import type { Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
+import type { HistoryRange, Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
 
 const MAX_AMOUNT = 10_000;
 
@@ -65,6 +67,8 @@ export function CreateSnipe({
 
   const info = PAIR_BY_ID[form.pair];
   const current = rates[form.pair]?.value;
+  const [range, setRange] = useState<HistoryRange>('24h');
+  const history = useRateHistory(form.pair, range);
   const errors = useMemo(() => validate(form), [form]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
@@ -192,6 +196,32 @@ export function CreateSnipe({
                 ))}
             </div>
           </Field>
+
+          <div className="rounded-md border border-line bg-bg/40 px-3 pt-3 pb-2">
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <p className="text-xs text-muted">
+                {form.pair} · last {range === '24h' ? '24 hours' : '7 days'}
+              </p>
+              <Segmented<HistoryRange>
+                value={range}
+                onChange={setRange}
+                options={[
+                  { value: '24h', label: '24h' },
+                  { value: '7d', label: '7d' },
+                ]}
+              />
+            </div>
+            <RateChart
+              pair={form.pair}
+              range={range}
+              points={history.points}
+              current={current}
+              targets={target > 0 ? [{ value: target, active: true }] : []}
+              loading={history.loading}
+              error={history.error}
+              height={170}
+            />
+          </div>
 
           <div className="space-y-4 border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">

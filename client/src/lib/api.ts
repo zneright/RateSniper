@@ -1,4 +1,4 @@
-import type { RatesSnapshot, Snipe, SnipeDraft } from './types';
+import type { HistoryRange, Pair, PricePoint, RatesSnapshot, Snipe, SnipeDraft } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
@@ -51,6 +51,9 @@ export interface Health {
 export const getHealth = () => api<Health>('/api/health');
 
 export const getRates = () => api<RatesSnapshot>('/api/rates');
+
+export const getRateHistory = (pair: Pair, range: HistoryRange) =>
+  api<{ points: PricePoint[] }>(`/api/rates/history?pair=${encodeURIComponent(pair)}&range=${range}`).then((r) => r.points);
 
 export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${encodeURIComponent(owner)}`);
 

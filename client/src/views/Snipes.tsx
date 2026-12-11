@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
-import { describeRecipient, formatAmount, formatDateTime, formatRate, shortAddress, timeAgo } from '../lib/format';
-import type { Snipe } from '../lib/types';
+import { describeRecipient, formatAmount, formatDateTime, formatPct, formatRate, shortAddress, timeAgo } from '../lib/format';
+import type { RateMap, Snipe } from '../lib/types';
 
 type Filter = 'all' | 'watching' | 'executed';
 
@@ -14,6 +14,7 @@ const PROVIDER_LABEL = {
 
 export function Snipes({
   snipes,
+  rates,
   loading,
   error,
   pending,
@@ -23,6 +24,7 @@ export function Snipes({
   onNewSnipe,
 }: {
   snipes: Snipe[];
+  rates: RateMap;
   loading: boolean;
   error: string | null;
   pending: string | null;
@@ -169,6 +171,7 @@ export function Snipes({
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className="text-muted">{s.pair}</span>{' '}
                       <span className="num font-medium">≥ {formatRate(s.pair, s.targetRate)}</span>
+                      {s.status === 'WATCHING' && <Distance snipe={s} rate={rates[s.pair]?.value} />}
                     </td>
                     <td className="num px-5 py-3.5 text-right whitespace-nowrap">
                       {formatAmount(s.amount)} <span className="text-faint">USDC</span>
@@ -209,6 +212,16 @@ export function Snipes({
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+function Distance({ snipe, rate }: { snipe: Snipe; rate?: number }) {
+  if (!rate) return null;
+  const gap = ((snipe.targetRate - rate) / rate) * 100;
+  return (
+    <div className="num mt-0.5 text-xs text-faint">
+      {gap <= 0 ? <span className="text-positive">At target, fires on next check</span> : `${formatPct(gap)} away · now ${formatRate(snipe.pair, rate)}`}
     </div>
   );
 }

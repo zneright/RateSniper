@@ -22,6 +22,7 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, the payout goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - You get the transaction link. The app also shows a toast if it happens while you have it open.
+- A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
 Recipients can be a Stellar address or a bank account. Bank payouts settle on Stellar into an off-ramp account. The last step into the actual bank is simulated, because this is all sandbox.
 
@@ -59,7 +60,7 @@ Waiting for USD/PHP to move is no fun in a five-minute review. Open **Snipes** a
 |---|---|
 | **Stellar testnet** | Where every payout lands. Horizon for balances, Friendbot to fund new wallets. |
 | **Cavos** (`@cavos/kit`) | Seedless login. Email or Google gives you a Stellar account; the USDC trustline is sponsored, so a fresh account with 0 XLM can add it. |
-| **Reflector** (SEP-40) | The price source. The server calls `lastprice` through Soroban RPC `simulateTransaction`, so reading costs nothing and needs no funded account. |
+| **Reflector** (SEP-40) | The price source. The server calls `lastprice` through Soroban RPC `simulateTransaction`, so reading costs nothing and needs no funded account. The chart history comes from `prices` and `price(asset, timestamp)`, which backfill the last day on startup. |
 | **Fystack** | The payout wallet. An MPC wallet in the Fystack sandbox sends each payout with a per-snipe idempotency key. A policy rule auto-approves small testnet payouts, so nobody has to click Approve. |
 
 Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is a JSON file. It's small and easy to inspect, which is all a hackathon needs.
