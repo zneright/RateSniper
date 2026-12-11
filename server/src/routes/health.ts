@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { vaultAddress } from '../services/deposit.js';
 import { payoutInfo } from '../services/payout.js';
 import { listSnipes } from '../store.js';
 import { workerState } from '../worker.js';
@@ -20,7 +21,7 @@ healthRouter.get('/', async (_req, res, next) => {
         watching: snipes.filter((s) => s.status === 'WATCHING').length,
       },
       worker: workerState,
-      payout: await payoutInfo(),
+      payout: { ...(await payoutInfo()), vault: await vaultAddress().catch(() => null) },
     });
   } catch (err) {
     next(err);

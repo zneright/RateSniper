@@ -46,9 +46,14 @@ function validate(f: FormState): Errors {
 
 export function CreateSnipe({
   rates,
+  signedIn,
+  cantSign,
   onCreate,
 }: {
   rates: RateMap;
+  signedIn: boolean;
+  // signed in, but this browser doesn't hold the wallet key
+  cantSign?: boolean;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
 }) {
   const [form, setForm] = useState<FormState>({
@@ -80,6 +85,8 @@ export function CreateSnipe({
   const amount = Number(form.amount);
   const target = Number(form.target);
   const gap = target > 0 && current ? ((target - current) / current) * 100 : undefined;
+  const xlmUsd = rates['XLM/USD']?.value;
+  const depositXlm = signedIn && amount > 0 && xlmUsd ? amount / xlmUsd : undefined;
   const localPayout = info.base === 'USD' && amount > 0 && target > 0 ? amount * target : undefined;
 
   const submit = async (e: FormEvent) => {
@@ -125,7 +132,7 @@ export function CreateSnipe({
               </Select>
             </Field>
 
-            <Field label="Amount" htmlFor="amount" error={show('amount')} hint="USDC value, paid out by the RateSniper vault on testnet">
+            <Field label="Amount" htmlFor="amount" error={show('amount')} hint={signedIn ? 'USDC value. You deposit the XLM equivalent from your wallet.' : 'USDC value. Sign in to fund it from your own wallet.'}>
               <div className="relative">
                 <Input
                   id="amount"
@@ -299,6 +306,13 @@ export function CreateSnipe({
                 {formatAmount(localPayout)}
               </Row>
             )}
+            {signedIn ? (
+              <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>
+            ) : (
+              <Row label="Deposit">
+                <span className="font-normal text-muted">None, demo snipe</span>
+              </Row>
+            )}
             <Row label="Checked">Every minute</Row>
           </dl>
           {gap !== undefined && gap <= 0 && (
@@ -307,12 +321,17 @@ export function CreateSnipe({
             </p>
           )}
           <div className="border-t border-line px-5 py-4">
-            <Button type="submit" variant="primary" className="w-full" loading={saving}>
-              Create snipe
+            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign}>
+              {signedIn ? 'Create and deposit' : 'Create demo snipe'}
             </Button>
+            {cantSign && (
+              <p className="mt-3 text-xs text-warn">This browser can't sign for your wallet yet. See the note on the Vault page.</p>
+            )}
             {submitError && <p className="mt-3 text-xs text-negative">{submitError}</p>}
             <p className="mt-3 text-xs leading-relaxed text-faint">
-              Runs on our server, so it still fires if you close this tab. One payout per snipe.
+              {signedIn
+                ? 'Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.'
+                : 'Runs on our server, so it still fires if you close this tab. One payout per snipe.'}
             </p>
           </div>
         </Card>

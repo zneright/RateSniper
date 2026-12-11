@@ -75,6 +75,7 @@ export function CardHeader({
 }
 
 const STATUS_STYLES: Record<SnipeStatus, string> = {
+  AWAITING_DEPOSIT: 'text-muted border-line-strong border-dashed',
   WATCHING: 'text-warn border-warn/25 bg-warn/[0.06]',
   EXECUTING: 'text-fg border-line-strong bg-raised',
   EXECUTED: 'text-positive border-positive/25 bg-positive/[0.06]',
@@ -92,7 +93,7 @@ export function StatusBadge({ status }: { status: SnipeStatus }) {
     >
       {status === 'WATCHING' && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
       {status === 'EXECUTING' && <Spinner className="size-2.5" />}
-      {status}
+      {status === 'AWAITING_DEPOSIT' ? 'NEEDS DEPOSIT' : status}
     </span>
   );
 }

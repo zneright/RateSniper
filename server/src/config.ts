@@ -49,6 +49,10 @@ export const config = {
     // where bank/QR payouts settle before the (sandboxed) local leg
     settlementAddress: env('SETTLEMENT_ADDRESS'),
     walletFile: dataPath('TREASURY_FILE', 'treasury.json'),
+    // where deposits go. Empty = looked up from Fystack (or the treasury without Fystack)
+    vaultAddress: env('VAULT_ADDRESS'),
+    // an unsigned snipe is dropped after this long
+    depositWindowMin: Number(env('DEPOSIT_WINDOW_MIN', '30')),
   },
 
   fystack: {

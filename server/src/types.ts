@@ -2,7 +2,9 @@ export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
 
 export const PAIRS: Pair[] = ['USD/PHP', 'USD/TRY', 'XLM/USD'];
 
-export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
+export type SnipeStatus =
+  | 'AWAITING_DEPOSIT'
+  | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
@@ -21,6 +23,21 @@ export interface PayoutReceipt {
   txHash?: string;
   explorerUrl?: string;
   note?: string;
+}
+
+// The user's own funds, sent from their wallet to the vault before the snipe goes live.
+export interface Deposit {
+  asset: 'XLM';
+  amount: string; // 7 decimals, exactly what the signed payment must carry
+  xlmUsd: number; // Reflector price used to size it
+  destination: string; // the vault
+  rail: PayoutProviderName; // which vault holds it, so a refund comes from the same place
+  memo: string;
+  // hash of a signed deposit we've submitted but not seen confirmed yet
+  pendingHash?: string;
+  txHash?: string;
+  explorerUrl?: string;
+  confirmedAt?: string;
 }
 
 export interface Snipe {
@@ -43,6 +60,10 @@ export interface Snipe {
   pendingTxHash?: string;
   payout?: PayoutReceipt;
   error?: string;
+  // missing on guest snipes: those are an unfunded demo
+  deposit?: Deposit;
+  refundKey?: string;
+  refund?: PayoutReceipt;
 }
 
 export type RateSource = 'reflector' | 'cache' | 'fallback';

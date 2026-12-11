@@ -1,6 +1,6 @@
 import { getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import type { Snipe } from '../types.js';
-import { executePayout } from './payout.js';
+import { executePayout, executeRefund } from './payout.js';
 import { describe } from './treasury.js';
 
 export class SnipeStateError extends Error {}
@@ -21,6 +21,7 @@ export async function executeSnipe(id: string, trigger: Trigger): Promise<Snipe>
   if (!claimed) {
     const current = await getSnipe(id);
     if (!current) throw new SnipeStateError('Snipe not found');
+    if (current.status === 'AWAITING_DEPOSIT') throw new SnipeStateError('Snipe is still waiting for its deposit');
     throw new SnipeStateError(`Snipe is already ${current.status.toLowerCase()}`);
   }
 
@@ -49,6 +50,24 @@ async function pay(snipe: Snipe): Promise<Snipe> {
     console.error(`[exec] ${snipe.id} payout failed: ${message}`);
     const failed = await updateSnipe(snipe.id, { status: 'FAILED', error: message });
     return failed!;
+  }
+}
+
+// Sends a cancelled snipe's deposit home. On failure the snipe keeps no refund
+// receipt and the worker tries again; the refund key keeps retries from paying twice.
+export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
+  try {
+    const refund = await executeRefund(snipe, {
+      onSigned: async (hash) => {
+        await updateSnipe(snipe.id, { pendingTxHash: hash });
+      },
+    });
+    console.log(`[refund] ${snipe.id} ${refund.amount} XLM back to ${snipe.owner} (${refund.txHash ?? refund.reference})`);
+    return (await updateSnipe(snipe.id, { refund, pendingTxHash: undefined, error: undefined }))!;
+  } catch (err) {
+    const message = describe(err);
+    console.error(`[refund] ${snipe.id} failed: ${message}`);
+    return (await updateSnipe(snipe.id, { error: `Refund failed, retrying: ${message}` }))!;
   }
 }
 

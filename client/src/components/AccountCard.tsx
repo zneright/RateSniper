@@ -137,6 +137,8 @@ export function AccountCard({
               )}
             </div>
 
+            <DeviceNotice wallet={wallet} />
+
             {balancesError && <p className="text-xs text-negative">Couldn't load balances: {balancesError}</p>}
           </div>
         ) : wallet.connecting ? (
@@ -190,4 +192,54 @@ function Empty({
       {error && <p className="mt-3 text-xs text-negative">{error}</p>}
     </div>
   );
+}
+
+// Cavos keeps the wallet key in the browser that created it. Another browser can
+// only sign once a passkey brings the key over.
+function DeviceNotice({ wallet }: { wallet: Wallet }) {
+  const toast = useToast();
+  const run = async (fn: () => Promise<void>, done: string) => {
+    try {
+      await fn();
+      toast({ tone: 'ok', title: done });
+    } catch (err) {
+      toast({ tone: 'error', title: 'Passkey step failed', body: errorText(err) });
+    }
+  };
+
+  if (wallet.needsDeviceApproval) {
+    return (
+      <div className="rounded-md border border-warn/25 bg-warn/[0.06] px-3 py-3 text-[13px]">
+        <p className="text-warn">This browser can't sign for your wallet yet</p>
+        <p className="mt-1 text-muted">
+          {wallet.hasPasskey
+            ? 'Use the passkey you added to bring your wallet key to this browser.'
+            : 'Your wallet key lives in the browser you first signed in with. Open RateSniper there and add a passkey, then use it here. Balances still show, but deposits need the key.'}
+        </p>
+        {wallet.hasPasskey && (
+          <Button
+            size="sm"
+            className="mt-3"
+            loading={wallet.passkeyPending}
+            onClick={() => run(wallet.approveWithPasskey, 'This browser can sign now')}
+          >
+            Use my passkey
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (wallet.deviceReady && !wallet.hasPasskey && wallet.passkeySupported) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5 text-[13px]">
+        <p className="text-muted">Add a passkey to use this wallet from other browsers too.</p>
+        <Button size="sm" variant="ghost" loading={wallet.passkeyPending} onClick={() => run(wallet.addPasskey, 'Passkey added')}>
+          Add passkey
+        </Button>
+      </div>
+    );
+  }
+
+  return null;
 }

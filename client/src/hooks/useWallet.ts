@@ -23,6 +23,27 @@ export function useWallet() {
     }
   }, [stellar]);
 
+  // Cavos runs its device check before its own payments, but not before signXdr.
+  // Run it here so a browser without the key gets the real next step, not a raw error.
+  const signXdr = useCallback(
+    async (xdr: string) => {
+      if (!stellar) throw new Error('Wallet not connected');
+      if (cavos.walletStatus.needsDeviceApproval) await cavos.authorizeDevice();
+      return stellar.signXdr(xdr);
+    },
+    [stellar, cavos],
+  );
+
+  const [passkeyPending, setPasskeyPending] = useState(false);
+  const withPasskey = useCallback(async (fn: () => Promise<void>) => {
+    setPasskeyPending(true);
+    try {
+      await fn();
+    } finally {
+      setPasskeyPending(false);
+    }
+  }, []);
+
   return {
     configured: Boolean(CAVOS_APP_ID),
     address,
@@ -30,6 +51,14 @@ export function useWallet() {
     isAuthenticated: cavos.isAuthenticated,
     connecting: cavos.isLoading || cavos.walletStatus.isDeploying,
     needsDeviceApproval: cavos.walletStatus.needsDeviceApproval,
+    deviceReady: cavos.walletStatus.isReady,
+    hasPasskey: cavos.walletStatus.hasPasskey,
+    passkeySupported: cavos.passkeySupported,
+    // on a browser that holds the key: lets other browsers be approved later
+    addPasskey: () => withPasskey(cavos.enrollPasskeyDefault),
+    // on a browser that doesn't: restore the key from the synced passkey
+    approveWithPasskey: () => withPasskey(cavos.approveDeviceWithPasskey),
+    passkeyPending,
     authError: cavos.authError,
     signIn: () => {
       cavos.clearAuthError();
@@ -37,6 +66,7 @@ export function useWallet() {
     },
     signOut: cavos.logout,
     addUsdcTrustline,
+    signXdr,
     trustlinePending,
   };
 }

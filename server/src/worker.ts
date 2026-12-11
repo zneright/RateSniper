@@ -1,9 +1,11 @@
 import cron from 'node-cron';
 import { config } from './config.js';
-import { executeSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
+import { confirmed } from './services/deposit.js';
+import { executeSnipe, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
-import { listSnipes, updateSnipe } from './store.js';
+import { txSucceeded } from './services/treasury.js';
+import { listSnipes, transitionSnipe, updateSnipe } from './store.js';
 
 export const workerState = {
   enabled: config.worker.enabled,
@@ -37,6 +39,33 @@ async function checkSnipes() {
   }
 }
 
+// A deposit we submitted but never saw confirm (timeout, restart) may still have
+// landed. Unsigned ones are dropped once the deposit window passes.
+async function reconcileDeposits() {
+  const waiting = (await listSnipes()).filter((s) => s.status === 'AWAITING_DEPOSIT' && s.deposit);
+  const windowMs = config.payout.depositWindowMin * 60_000;
+  for (const s of waiting) {
+    const hash = s.deposit!.pendingHash;
+    const landed = hash ? await txSucceeded(hash).catch(() => null) : null;
+    if (landed === true) {
+      await transitionSnipe(s.id, 'AWAITING_DEPOSIT', { status: 'WATCHING', deposit: confirmed(s.deposit!, hash!) });
+      console.log(`[deposit] ${s.id} confirmed late (${hash})`);
+    } else if (Date.now() - Date.parse(s.createdAt) > windowMs) {
+      await transitionSnipe(s.id, 'AWAITING_DEPOSIT', {
+        status: 'CANCELLED',
+        cancelledAt: new Date().toISOString(),
+        error: 'No deposit arrived, so this snipe was dropped',
+      });
+    }
+  }
+}
+
+// cancelled with money in the vault and no refund yet: try again
+async function retryRefunds() {
+  const owed = (await listSnipes()).filter((s) => s.status === 'CANCELLED' && s.deposit?.txHash && !s.refund);
+  for (const s of owed) await refundSnipe(s);
+}
+
 async function settlePending() {
   // FAILED + PENDING happens when a status check errored before; the withdrawal
   // itself may well have gone through, so keep asking Fystack.
@@ -57,11 +86,31 @@ async function settlePending() {
   }
 }
 
+async function settleRefunds() {
+  const pending = (await listSnipes()).filter((s) => s.status === 'CANCELLED' && s.refund?.status === 'PENDING');
+  for (const snipe of pending) {
+    try {
+      const receipt = await refreshPendingPayout(snipe, snipe.refund);
+      if (receipt) await updateSnipe(snipe.id, { refund: receipt, error: undefined });
+    } catch (err) {
+      if (err instanceof PayoutRejectedError) {
+        // drop the receipt so retryRefunds sends it again under a fresh key
+        await updateSnipe(snipe.id, { refund: undefined, refundKey: crypto.randomUUID(), error: err.message });
+      } else {
+        console.warn(`[worker] couldn't check refund for ${snipe.id}, will retry:`, (err as Error).message);
+      }
+    }
+  }
+}
+
 export async function tick() {
   const started = Date.now();
   try {
+    await reconcileDeposits();
     await checkSnipes();
     await settlePending();
+    await retryRefunds();
+    await settleRefunds();
     workerState.lastError = null;
   } catch (err) {
     workerState.lastError = (err as Error).message;

@@ -1,6 +1,6 @@
 export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
 
-export type SnipeStatus = 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
+export type SnipeStatus = 'AWAITING_DEPOSIT' | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
@@ -19,6 +19,19 @@ export interface PayoutReceipt {
   note?: string;
 }
 
+export interface Deposit {
+  asset: 'XLM';
+  amount: string;
+  xlmUsd: number;
+  destination: string;
+  rail: 'fystack' | 'stellar-testnet';
+  memo: string;
+  pendingHash?: string;
+  txHash?: string;
+  explorerUrl?: string;
+  confirmedAt?: string;
+}
+
 export interface Snipe {
   id: string;
   owner: string;
@@ -33,6 +46,8 @@ export interface Snipe {
   triggeredAt?: string;
   executedAt?: string;
   cancelledAt?: string;
+  deposit?: Deposit;
+  refund?: PayoutReceipt;
   executedRate?: number;
   payout?: PayoutReceipt;
   error?: string;

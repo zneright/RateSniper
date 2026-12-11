@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
 import { describeRecipient, formatAmount, formatDateTime, formatPct, formatRate, shortAddress, timeAgo } from '../lib/format';
 import type { RateMap, Snipe } from '../lib/types';
@@ -21,6 +21,7 @@ export function Snipes({
   payoutProvider,
   onSimulate,
   onCancel,
+  onFund,
   onNewSnipe,
 }: {
   snipes: Snipe[];
@@ -31,6 +32,7 @@ export function Snipes({
   payoutProvider?: keyof typeof PROVIDER_LABEL;
   onSimulate: (id: string) => Promise<Snipe>;
   onCancel: (id: string) => Promise<void>;
+  onFund: (id: string) => Promise<void>;
   onNewSnipe: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
@@ -38,7 +40,7 @@ export function Snipes({
 
   const sorted = useMemo(() => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [snipes]);
   const rows = sorted.filter((s) =>
-    filter === 'all' ? true : filter === 'watching' ? s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED',
+    filter === 'all' ? true : filter === 'watching' ? s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED',
   );
   const nextUp = sorted.find((s) => s.status === 'WATCHING');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
@@ -185,9 +187,25 @@ export function Snipes({
                       <StatusBadge status={s.status} />
                     </td>
                     <td className="max-w-[280px] px-5 py-3.5 text-[13px] text-muted">
-                      <Result snipe={s} />
+                      <Result snipe={s} busy={pending === s.id} />
                     </td>
                     <td className="px-5 py-3.5 text-right">
+                      {s.status === 'AWAITING_DEPOSIT' && (
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={pending === s.id}
+                            disabled={pending !== null}
+                            onClick={() => onFund(s.id)}
+                          >
+                            Deposit
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => onCancel(s.id)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
                       {s.status === 'WATCHING' && (
                         <div className="flex justify-end gap-1">
                           <Button
@@ -226,9 +244,55 @@ function Distance({ snipe, rate }: { snipe: Snipe; rate?: number }) {
   );
 }
 
-function Result({ snipe: s }: { snipe: Snipe }) {
+const xlm = (amount: string) => `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
+
+function TxLink({ href, children }: { href?: string; children: ReactNode }) {
+  if (!href) return <>{children}</>;
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="text-fg hover:underline">
+      {children} ↗
+    </a>
+  );
+}
+
+function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
+  const d = s.deposit;
+  if (s.status === 'AWAITING_DEPOSIT') {
+    return busy ? (
+      <span className="flex items-center gap-2">
+        <Spinner className="size-3" /> Signing and sending deposit…
+      </span>
+    ) : (
+      <span>Deposit {d ? xlm(d.amount) : ''} to go live</span>
+    );
+  }
+  if (s.status === 'WATCHING') {
+    return d?.txHash ? (
+      <span className="text-xs">
+        <TxLink href={d.explorerUrl}>Funded {xlm(d.amount)}</TxLink>
+      </span>
+    ) : (
+      <span className="text-xs text-faint">Demo, unfunded</span>
+    );
+  }
   if (s.status === 'EXECUTING') return <span>Paying out…</span>;
-  if (s.status === 'CANCELLED') return <span className="text-faint">Cancelled{s.cancelledAt && <> · {timeAgo(s.cancelledAt)}</>}</span>;
+  if (s.status === 'CANCELLED') {
+    const r = s.refund;
+    return (
+      <div className="space-y-1 text-xs">
+        <div className="text-faint">Cancelled{s.cancelledAt && <> · {timeAgo(s.cancelledAt)}</>}</div>
+        {r?.status === 'SUCCESS' ? (
+          <TxLink href={r.explorerUrl}>Refunded {xlm(r.amount)}</TxLink>
+        ) : r ? (
+          <span className="text-warn">Refund pending</span>
+        ) : d?.txHash ? (
+          <span className="text-warn">{s.error ?? 'Refund queued'}</span>
+        ) : (
+          s.error && <span className="text-faint">{s.error}</span>
+        )}
+      </div>
+    );
+  }
   if (s.status === 'FAILED') {
     return (
       <span className="line-clamp-2 text-negative" title={s.error}>

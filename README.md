@@ -19,8 +19,9 @@ Banks and remittance apps have "rate alerts", but an alert still needs you to op
 You create a **snipe**: an amount, a currency pair, a target rate and a recipient. For example, "send 200 USDC to this wallet when USD/PHP hits 58.50".
 
 - You sign in with Google or email and get a Stellar wallet. No seed phrase and no extension (Cavos).
+- You fund the snipe from that wallet. The app builds one payment into the vault, your Cavos wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
-- When the oracle price reaches your target, the payout goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
+- When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - You get the transaction link. The app also shows a toast if it happens while you have it open.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
@@ -28,7 +29,7 @@ Recipients can be a Stellar address or a bank account. Bank payouts settle on St
 
 ### For judges: demo mode
 
-Waiting for USD/PHP to move is no fun in a five-minute review. Open **Snipes** and press **Simulate rate hit**. It tells the server to act as if the oracle just printed your target, and runs the **real** payout path: the same Fystack withdrawal, the same on-chain transaction. You'll see "Paid in 4.8s" with a stellar.expert link you can open.
+Waiting for USD/PHP to move is no fun in a five-minute review. You can try it without signing in: guest snipes skip the deposit and are labelled as an unfunded demo. Open **Snipes** and press **Simulate rate hit**. It tells the server to act as if the oracle just printed your target, and runs the **real** payout path: the same Fystack withdrawal, the same on-chain transaction. You'll see "Paid in 4.8s" with a stellar.expert link you can open.
 
 ## How it's built
 
@@ -67,6 +68,8 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 
 ### Things I spent time on
 
+- **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
+- **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again.
 - **Never paying twice.** A snipe moves from `WATCHING` to `EXECUTING` with a compare-and-set, so the worker and the demo button can't both fire it. Fystack gets the same idempotency key on every retry. The treasury path saves the transaction hash before broadcasting, and after a crash it checks Horizon for that hash before trying again.
 - **Never firing on a stale price.** The worker only acts on a fresh oracle read. Cached or fallback prices are shown in the UI, labelled as such, and are never used to trigger a payout.
 - **Pending isn't failed.** If a Fystack withdrawal needs a human approval, or a status check times out, the snipe stays pending and the worker keeps checking until Fystack gives a final answer.
@@ -74,7 +77,8 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 ### Honest notes
 
 - **The FX pairs come from Reflector mainnet.** Reflector's testnet FX feed doesn't list PHP or TRY. The server reads them from the mainnet FX contract through a read-only simulation: no account, no signature, no funds. XLM/USD comes from the testnet feed. Everything that moves money is testnet.
-- **Payouts come from the operator's vault**, not from the user's own Cavos wallet. That's how a hosted remittance service works: you'd fund the service, and it pays out. Funding a snipe straight from the user's wallet (an escrow deposit when it's created) is the next step I'd build.
+- **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust, but the rules here ban custom contracts, and an MPC vault with policy rules is how a hosted remittance service would really hold funds.
+- **Deposits are in XLM.** It's sized at the Reflector XLM/USD price when you create the snipe, and paid out (or refunded) as exactly that XLM, so the vault never gains or loses on a price move.
 - **The Fystack wallet sends XLM.** A Friendbot-funded sandbox wallet has no testnet USDC, so the USDC amount is converted at the Reflector XLM/USD price and sent as XLM. The receipt says so.
 
 ---

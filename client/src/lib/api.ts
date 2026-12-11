@@ -45,7 +45,7 @@ export interface Health {
   uptimeSec: number;
   snipes: { total: number; watching: number };
   worker: { enabled: boolean; schedule: string; lastTickAt: string | null; ticks: number };
-  payout: { provider: 'fystack' | 'stellar-testnet'; treasury?: { address: string } };
+  payout: { provider: 'fystack' | 'stellar-testnet'; treasury?: { address: string }; vault?: string | null };
 }
 
 export const getHealth = () => api<Health>('/api/health');
@@ -60,7 +60,14 @@ export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${e
 export const createSnipe = (owner: string, draft: SnipeDraft) =>
   api<Snipe>('/api/snipes', { method: 'POST', body: JSON.stringify({ ...draft, owner }) });
 
-export const cancelSnipe = (id: string) => api<Snipe>(`/api/snipes/${id}/cancel`, { method: 'POST' });
+export const getDepositXdr = (id: string) => api<{ xdr: string }>(`/api/snipes/${id}/deposit`).then((r) => r.xdr);
+
+// Horizon can take a few seconds to confirm
+export const submitDeposit = (id: string, signedXdr: string) =>
+  api<Snipe>(`/api/snipes/${id}/deposit`, { method: 'POST', body: JSON.stringify({ signedXdr }), timeoutMs: 45_000 });
+
+// a funded snipe is refunded inside this call, which can take a Fystack round trip
+export const cancelSnipe = (id: string) => api<Snipe>(`/api/snipes/${id}/cancel`, { method: 'POST', timeoutMs: 60_000 });
 
 // a Fystack payout polls for up to ~25s on the server before answering
 export const simulateSnipe = (id: string) =>

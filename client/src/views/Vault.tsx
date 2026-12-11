@@ -34,6 +34,7 @@ export function Vault({
   const executed = snipes.filter((s) => s.status === 'EXECUTED');
   const sent = executed.reduce((sum, s) => sum + s.amount, 0);
   const locked = watching.reduce((sum, s) => sum + s.amount, 0);
+  const held = watching.reduce((sum, s) => sum + (s.deposit?.txHash ? Number(s.deposit.amount) : 0), 0);
   const [chartPair, setChartPair] = useState<Pair>('USD/PHP');
   const [range, setRange] = useState<HistoryRange>('24h');
   const history = useRateHistory(chartPair, range);
@@ -55,7 +56,7 @@ export function Vault({
         <Card>
           <CardHeader title="Activity" />
           <div className="divide-y divide-line">
-            <Stat label="Watching" value={count(watching.length)} sub={`${formatAmount(locked)} USDC queued`} />
+            <Stat label="Watching" value={count(watching.length)} sub={held > 0 ? `${formatAmount(locked)} USDC · ${formatAmount(held)} XLM in vault` : `${formatAmount(locked)} USDC queued`} />
             <Stat label="Executed" value={count(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
           </div>
         </Card>

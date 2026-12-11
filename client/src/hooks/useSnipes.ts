@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast';
-import { cancelSnipe, createSnipe, listSnipes, simulateSnipe } from '../lib/api';
+import { cancelSnipe, createSnipe, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
 import { formatRate } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
 
 const PROVIDER = { fystack: 'Fystack', 'stellar-testnet': 'the testnet treasury' } as const;
 
-const stateKey = (s: Snipe) => `${s.status}:${s.payout?.status ?? ''}`;
+const stateKey = (s: Snipe) => `${s.status}:${s.payout?.status ?? ''}:${s.refund?.status ?? ''}`;
+
+const xlm = (amount: string) => `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
+
+const errText = (err: unknown) => (err instanceof Error ? err.message : undefined);
 
 function paidLine(s: Snipe) {
   const p = s.payout;
@@ -18,7 +22,7 @@ function paidLine(s: Snipe) {
 
 // The server owns snipes. We poll so executions done by the background worker
 // show up (and get announced) without a refresh.
-export function useSnipes(owner: string, intervalMs = 10_000) {
+export function useSnipes(owner: string, signXdr?: (xdr: string) => Promise<string>, intervalMs = 10_000) {
   const toast = useToast();
   const [snipes, setSnipes] = useState<Snipe[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,11 +44,12 @@ export function useSnipes(owner: string, intervalMs = 10_000) {
         const before = prev.get(s.id);
         // the demo panel reports its own result
         if (!before || before === stateKey(s) || s.id === inFlight.current) continue;
+        const [wasStatus, wasPayout] = before.split(':');
 
         if (s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS') {
           toast({
             tone: 'ok',
-            title: s.triggeredBy === 'oracle' && !before.endsWith(':PENDING') ? 'Target hit, payout sent' : 'Payout confirmed',
+            title: s.triggeredBy === 'oracle' && wasPayout !== 'PENDING' ? 'Target hit, payout sent' : 'Payout confirmed',
             body: paidLine(s),
             link: s.payout.explorerUrl ? { href: s.payout.explorerUrl, label: 'View transaction' } : undefined,
           });
@@ -52,6 +57,17 @@ export function useSnipes(owner: string, intervalMs = 10_000) {
           toast({ title: 'Target hit, payout pending', body: s.payout.note });
         } else if (s.status === 'FAILED') {
           toast({ tone: 'error', title: 'Payout failed', body: s.error });
+        } else if (s.status === 'WATCHING' && wasStatus === 'AWAITING_DEPOSIT') {
+          toast({ tone: 'ok', title: 'Deposit confirmed', body: `${s.pair} snipe is live.` });
+        } else if (s.status === 'CANCELLED' && s.refund?.status === 'SUCCESS') {
+          toast({
+            tone: 'ok',
+            title: 'Refund sent',
+            body: `${xlm(s.refund.amount)} is back in your wallet.`,
+            link: s.refund.explorerUrl ? { href: s.refund.explorerUrl, label: 'View transaction' } : undefined,
+          });
+        } else if (s.status === 'CANCELLED' && wasStatus === 'AWAITING_DEPOSIT') {
+          toast({ title: 'Snipe dropped', body: s.error ?? 'It was never funded.' });
         }
       }
     },
@@ -88,18 +104,53 @@ export function useSnipes(owner: string, intervalMs = 10_000) {
     setSnipes((prev) => [s, ...prev.filter((p) => p.id !== s.id)]);
   };
 
+  // build the payment on the server, sign it in the Cavos wallet, let the server check and submit it
+  const fund = useCallback(
+    async (id: string) => {
+      if (!signXdr) {
+        toast({ tone: 'error', title: 'Sign in to deposit' });
+        return;
+      }
+      setPending(id);
+      inFlight.current = id;
+      try {
+        const signed = await signXdr(await getDepositXdr(id));
+        const live = await submitDeposit(id, signed);
+        upsert(live);
+        toast({
+          tone: 'ok',
+          title: 'Deposit confirmed, snipe is live',
+          body: `${xlm(live.deposit!.amount)} is in the vault. Watching ${live.pair} for ${formatRate(live.pair, live.targetRate)}.`,
+          link: live.deposit?.explorerUrl ? { href: live.deposit.explorerUrl, label: 'View deposit' } : undefined,
+        });
+      } catch (err) {
+        toast({ tone: 'error', title: 'Deposit not sent', body: errText(err) });
+      } finally {
+        inFlight.current = null;
+        setPending(null);
+        refresh();
+      }
+    },
+    [signXdr, toast, refresh],
+  );
+
   const create = useCallback(
     async (draft: SnipeDraft) => {
       const snipe = await createSnipe(owner, draft);
       upsert(snipe);
-      toast({
-        tone: 'ok',
-        title: 'Snipe is live',
-        body: `Watching ${snipe.pair} for ${formatRate(snipe.pair, snipe.targetRate)} or better. Checked every minute.`,
-      });
+      if (snipe.status === 'AWAITING_DEPOSIT') {
+        // not awaited: the form moves on to the list, where the row shows the deposit going through
+        void fund(snipe.id);
+      } else {
+        toast({
+          tone: 'ok',
+          title: 'Demo snipe is live',
+          body: `Watching ${snipe.pair} for ${formatRate(snipe.pair, snipe.targetRate)}. Sign in to fund snipes with your own wallet.`,
+        });
+      }
       return snipe;
     },
-    [owner, toast],
+    [owner, toast, fund],
   );
 
   const simulate = useCallback(
@@ -126,9 +177,21 @@ export function useSnipes(owner: string, intervalMs = 10_000) {
       try {
         const updated = await cancelSnipe(id);
         upsert(updated);
-        toast({ title: 'Snipe cancelled', body: `${updated.pair} at ${formatRate(updated.pair, updated.targetRate)} won't be sent.` });
+        const r = updated.refund;
+        toast(
+          r?.status === 'SUCCESS'
+            ? {
+                tone: 'ok',
+                title: 'Cancelled and refunded',
+                body: `${xlm(r.amount)} is back in your wallet.`,
+                link: r.explorerUrl ? { href: r.explorerUrl, label: 'View refund' } : undefined,
+              }
+            : updated.deposit?.txHash
+              ? { title: 'Cancelled, refund on its way', body: r?.note ?? updated.error }
+              : { title: 'Snipe cancelled', body: `${updated.pair} at ${formatRate(updated.pair, updated.targetRate)} won't be sent.` },
+        );
       } catch (err) {
-        toast({ tone: 'error', title: "Couldn't cancel", body: err instanceof Error ? err.message : undefined });
+        toast({ tone: 'error', title: "Couldn't cancel", body: errText(err) });
         refresh();
       } finally {
         setPending(null);
@@ -137,5 +200,5 @@ export function useSnipes(owner: string, intervalMs = 10_000) {
     [toast, refresh],
   );
 
-  return { snipes, loading, error, create, simulate, cancel, pending, refresh };
+  return { snipes, loading, error, create, fund, simulate, cancel, pending, refresh };
 }

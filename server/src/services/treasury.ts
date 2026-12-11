@@ -107,6 +107,11 @@ export function ensureTreasury(): Promise<void> {
   return ready;
 }
 
+export async function treasuryAddress() {
+  await ensureTreasury();
+  return state!.treasury.publicKey();
+}
+
 export async function treasuryInfo() {
   await ensureTreasury();
   return { address: state!.treasury.publicKey(), settlement: state!.settlement };
@@ -173,6 +178,8 @@ export interface TreasuryPayment {
   destination: string;
   usdcAmount: number;
   xlmUsd: number;
+  // send exactly this much XLM instead of converting usdcAmount (a held deposit, a refund)
+  fixedXlm?: string;
   memo: string;
   onSigned?: (hash: string) => Promise<void>;
 }
@@ -201,9 +208,9 @@ export function sendPayment(p: TreasuryPayment): Promise<TreasuryResult> {
     // USDC, so the usual path is the XLM equivalent at the Reflector XLM/USD rate.
     const treasuryUsdc = balanceOf(source, USDC) ?? 0;
     const destTrustsUsdc = dest ? balanceOf(dest, USDC) !== null : false;
-    const useUsdc = treasuryUsdc >= p.usdcAmount && destTrustsUsdc;
+    const useUsdc = !p.fixedXlm && treasuryUsdc >= p.usdcAmount && destTrustsUsdc;
 
-    const amount = useUsdc ? p.usdcAmount.toFixed(7) : (p.usdcAmount / p.xlmUsd).toFixed(7);
+    const amount = p.fixedXlm ?? (useUsdc ? p.usdcAmount.toFixed(7) : (p.usdcAmount / p.xlmUsd).toFixed(7));
 
     if (!useUsdc) {
       const needed = Number(amount) + XLM_BUFFER;

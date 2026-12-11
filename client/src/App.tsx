@@ -18,8 +18,8 @@ export default function App() {
   const wallet = useWallet();
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
   // no wallet yet: snipes go under a shared guest owner so the demo still works
-  const snipeState = useSnipes(wallet.address ?? 'guest');
-  const { snipes, create, simulate, cancel, pending } = snipeState;
+  const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signXdr : undefined);
+  const { snipes, create, simulate, cancel, fund, pending } = snipeState;
 
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
 
@@ -57,6 +57,8 @@ export default function App() {
         {view === 'new' && (
           <CreateSnipe
             rates={rates}
+            signedIn={Boolean(wallet.address)}
+            cantSign={wallet.needsDeviceApproval}
             onCreate={async (draft) => {
               await create(draft);
               go('snipes');
@@ -73,6 +75,7 @@ export default function App() {
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}
             onCancel={cancel}
+            onFund={fund}
             onNewSnipe={() => go('new')}
           />
         )}
