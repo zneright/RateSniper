@@ -98,8 +98,10 @@ async function payWithFystack(snipe: Snipe): Promise<PayoutReceipt> {
   ));
 
   let w = res.withdrawal;
-  // waiting on a human approver won't resolve in seconds; the worker picks it up later
-  for (let i = 0; i < 8 && !fystackTxHash(w) && !FYSTACK_FAILED.has(w.status) && w.status !== 'PENDING_APPROVAL'; i++) {
+  // a policy match passes through PENDING_APPROVAL for a moment, so keep polling;
+  // a human approval won't come in seconds, so leave that one to the worker
+  const waitsOnHuman = () => w.status === 'PENDING_APPROVAL' && !res.auto_approved;
+  for (let i = 0; i < 8 && !fystackTxHash(w) && !FYSTACK_FAILED.has(w.status) && !waitsOnHuman(); i++) {
     await new Promise((r) => setTimeout(r, 2500));
     const id = w.id;
     w = await retryOnReplay(() => sdk.getWithdrawalStatus(walletId, id));
