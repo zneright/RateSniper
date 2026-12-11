@@ -10,9 +10,9 @@ import type { HistoryRange, Pair, RateMap, Snipe } from '../lib/types';
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="px-5 py-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="num mt-1.5 text-2xl font-medium tracking-tight">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-faint">{sub}</p>}
+      <p className="text-[13px] text-muted">{label}</p>
+      <p className="num mt-1 text-[24px] leading-tight font-bold tracking-tight">{value}</p>
+      {sub && <p className="mt-0.5 text-[12px] text-faint">{sub}</p>}
     </div>
   );
 }
@@ -60,14 +60,20 @@ export function Vault({
 
   return (
     <div className="space-y-6">
+      <PageTitle title="Home" />
+
       <div className="grid gap-6 lg:grid-cols-3">
         {account}
 
-        <Card>
+        <Card className="flex flex-col">
           <CardHeader title="Activity" />
-          <div className="divide-y divide-line">
-            <Stat label="Watching" value={count(watching.length)} sub={held > 0 ? `${formatAmount(locked)} USDC · ${formatAmount(held)} XLM in vault` : `${formatAmount(locked)} USDC queued`} />
-            <Stat label="Executed" value={count(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
+          <div className="flex-1 divide-y divide-line">
+            <Stat
+              label="Watching"
+              value={count(watching.length)}
+              sub={held > 0 ? `${formatAmount(locked)} USDC · ${formatAmount(held)} XLM held` : `${formatAmount(locked)} USDC queued`}
+            />
+            <Stat label="Paid out" value={count(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
             <Stat
               label="Saved by waiting"
               value={savedText || '—'}
@@ -82,7 +88,7 @@ export function Vault({
       <Card>
         <header className="flex flex-col gap-3 border-b border-line px-5 py-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h2 className="text-sm font-medium">Price history</h2>
+            <h2 className="text-[15px] font-semibold tracking-tight">Price history</h2>
             <p className="mt-0.5 text-[13px] text-muted">
               {chartTargets.length
                 ? 'Dashed lines are your watching snipes. One fires when the price reaches it.'
@@ -122,74 +128,70 @@ export function Vault({
       <Card>
         <CardHeader
           title="Markets"
-          description="Prices from the Reflector SEP-40 oracle. A snipe fires once its pair reaches the target."
+          description="Live from the Reflector oracle. A snipe fires once its pair reaches the target."
           action={
             <Button size="sm" variant="primary" onClick={onNewSnipe}>
               New snipe
             </Button>
           }
         />
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-xs text-muted">
-                <th className="px-5 py-2.5 font-normal">Pair</th>
-                <th className="px-5 py-2.5 font-normal">Feed</th>
-                <th className="px-5 py-2.5 text-right font-normal">Rate</th>
-                <th className="px-5 py-2.5 text-right font-normal">Nearest target</th>
-                <th className="px-5 py-2.5 text-right font-normal">Gap</th>
-                <th className="px-5 py-2.5 text-right font-normal">Watching</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PAIRS.map((p) => {
-                const r = rates[p.id];
-                const rate = r?.value;
-                const targets = watching.filter((s) => s.pair === p.id).map((s) => s.targetRate);
-                const nearest = targets.length ? Math.min(...targets) : undefined;
-                const gap = nearest !== undefined && rate ? ((nearest - rate) / rate) * 100 : undefined;
-                return (
-                  <tr key={p.id} className="border-b border-line last:border-0">
-                    <td className="px-5 py-3.5">
-                      <div className="font-medium">{p.id}</div>
-                      <div className="text-xs text-faint">{p.name}</div>
-                    </td>
-                    <td className="px-5 py-3.5 text-xs text-muted">
-                      {r ? (
-                        <a
-                          href={explorerContractUrl(r.contractId, r.network)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="hover:text-fg"
-                          title={r.contractId}
-                        >
-                          Reflector {r.network === 'mainnet' ? 'FX' : 'testnet'}
-                          {r.source !== 'reflector' && <span className="text-warn"> · {r.source}</span>}
-                        </a>
-                      ) : (
-                        <span className="text-faint">—</span>
-                      )}
-                    </td>
-                    <td className="num px-5 py-3.5 text-right text-base font-medium">
-                      <span className="text-faint">{p.prefix}</span>
-                      {formatRate(p.id, rate)}
-                    </td>
-                    <td className="num px-5 py-3.5 text-right text-muted">{formatRate(p.id, nearest)}</td>
-                    <td className="num px-5 py-3.5 text-right">
-                      {gap === undefined ? (
-                        <span className="text-faint">—</span>
-                      ) : (
-                        <span className={gap <= 0 ? 'text-positive' : 'text-muted'}>{formatPct(gap)}</span>
-                      )}
-                    </td>
-                    <td className="num px-5 py-3.5 text-right text-muted">{targets.length}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ul className="divide-y divide-line">
+          {PAIRS.map((p) => {
+            const r = rates[p.id];
+            const rate = r?.value;
+            const targets = watching.filter((s) => s.pair === p.id).map((s) => s.targetRate);
+            const nearest = targets.length ? Math.min(...targets) : undefined;
+            const gap = nearest !== undefined && rate ? ((nearest - rate) / rate) * 100 : undefined;
+            return (
+              <li key={p.id} className="flex items-center gap-4 px-5 py-4">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-[12px] font-semibold text-muted">
+                  {p.id.split('/')[1]}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{p.id}</p>
+                  <p className="truncate text-[13px] text-muted">
+                    {r ? (
+                      <a href={explorerContractUrl(r.contractId, r.network)} target="_blank" rel="noreferrer" className="hover:text-fg" title={r.contractId}>
+                        {p.name} · Reflector {r.network === 'mainnet' ? 'FX' : 'testnet'}
+                        {r.source !== 'reflector' && <span className="text-warn"> · {r.source}</span>}
+                      </a>
+                    ) : (
+                      p.name
+                    )}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="num text-[16px] font-semibold">
+                    <span className="text-faint">{p.prefix}</span>
+                    {formatRate(p.id, rate)}
+                  </p>
+                  <p className="num text-[12px] text-muted">
+                    {gap === undefined ? (
+                      'No snipes'
+                    ) : (
+                      <>
+                        {targets.length} watching · <span className={gap <= 0 ? 'text-positive' : ''}>{formatPct(gap)} to target</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </Card>
+    </div>
+  );
+}
+
+export function PageTitle({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-[28px] font-bold tracking-tight">{title}</h1>
+        {sub && <p className="mt-1 text-[14px] text-muted">{sub}</p>}
+      </div>
+      {action}
     </div>
   );
 }

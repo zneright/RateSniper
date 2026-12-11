@@ -1,19 +1,36 @@
 import { TelegramAlerts } from './components/TelegramAlerts';
 import { AccountCard } from './components/AccountCard';
-import { Header } from './components/Header';
-import { RateStrip } from './components/RateStrip';
+import { Shell } from './components/Shell';
 import { useBalances } from './hooks/useBalances';
-import { useHashView } from './hooks/useHashView';
+import { useHashView, type View } from './hooks/useHashView';
 import { useHealth } from './hooks/useHealth';
 import { useRates } from './hooks/useRates';
 import { useSnipes } from './hooks/useSnipes';
 import { useWallet } from './hooks/useWallet';
+import { lazy, Suspense, useEffect } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
 import { Snipes } from './views/Snipes';
 import { Vault } from './views/Vault';
 
+const Landing = lazy(() => import('./landing/Landing'));
+
 export default function App() {
   const [view, go] = useHashView();
+  if (view === 'home') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-paper" />}>
+        <Landing onOpenApp={() => go('vault')} onTryDemo={() => go('new')} />
+      </Suspense>
+    );
+  }
+  return <AppShell view={view} go={go} />;
+}
+
+// the app proper; its hooks (wallet, polling) only run once someone opens it
+function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => void }) {
+  useEffect(() => {
+    document.title = 'RateSniper';
+  }, []);
   const { status: apiStatus, health } = useHealth();
   const { rates, status: feedStatus, oracleTime } = useRates();
   const wallet = useWallet();
@@ -25,19 +42,16 @@ export default function App() {
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
 
   return (
-    <div className="min-h-screen">
-      <Header view={view} onNavigate={go} apiStatus={apiStatus} watchingCount={watchingCount} wallet={wallet} />
-      <RateStrip rates={rates} status={feedStatus} oracleTime={oracleTime} />
-
-      {apiStatus === 'offline' && (
-        <div className="border-b border-line bg-negative/10">
-          <p className="mx-auto max-w-6xl px-4 py-2 text-[13px] text-negative sm:px-6">
-            Can't reach the RateSniper server. Rates and snipes will update again once it's back.
-          </p>
-        </div>
-      )}
-
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <Shell
+      view={view}
+      onNavigate={go}
+      wallet={wallet}
+      rates={rates}
+      feed={feedStatus}
+      oracleTime={oracleTime}
+      apiStatus={apiStatus}
+      watchingCount={watchingCount}
+    >
         {view === 'vault' && (
           <Vault
             account={
@@ -46,6 +60,7 @@ export default function App() {
                 balances={balances}
                 balancesLoading={balancesLoading}
                 balancesError={balancesError}
+                onNewSnipe={() => go('new')}
                 onRefresh={refresh}
               />
             }
@@ -81,11 +96,6 @@ export default function App() {
             onNewSnipe={() => go('new')}
           />
         )}
-      </main>
-
-      <footer className="mx-auto max-w-6xl px-4 pb-10 text-xs text-faint sm:px-6">
-        Stellar testnet. Not real money.
-      </footer>
-    </div>
+    </Shell>
   );
 }

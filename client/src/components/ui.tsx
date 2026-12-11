@@ -25,12 +25,12 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg/30',
+        'inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' ? 'h-8 px-3 text-[13px]' : 'h-9 px-4 text-sm',
-        variant === 'primary' && 'bg-fg text-bg hover:bg-white',
-        variant === 'secondary' && 'border border-line-strong bg-raised text-fg hover:border-faint',
+        size === 'sm' ? 'h-8 px-3.5 text-[13px]' : 'h-10 px-5 text-sm',
+        variant === 'primary' && 'bg-accent text-white hover:brightness-110',
+        variant === 'secondary' && 'border border-line-strong bg-surface text-fg hover:border-faint hover:bg-raised',
         variant === 'ghost' && 'text-muted hover:bg-raised hover:text-fg',
         className,
       )}
@@ -51,7 +51,11 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cx('rounded-lg border border-line bg-surface', className)}>{children}</section>;
+  return (
+    <section className={cx('rounded-2xl border border-line bg-surface', className)}>
+      {children}
+    </section>
+  );
 }
 
 export function CardHeader({
@@ -66,7 +70,7 @@ export function CardHeader({
   return (
     <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
       <div>
-        <h2 className="text-sm font-medium">{title}</h2>
+        <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       {action}
@@ -75,25 +79,34 @@ export function CardHeader({
 }
 
 const STATUS_STYLES: Record<SnipeStatus, string> = {
-  AWAITING_DEPOSIT: 'text-muted border-line-strong border-dashed',
-  WATCHING: 'text-warn border-warn/25 bg-warn/[0.06]',
-  EXECUTING: 'text-fg border-line-strong bg-raised',
-  EXECUTED: 'text-positive border-positive/25 bg-positive/[0.06]',
-  FAILED: 'text-negative border-negative/25 bg-negative/[0.06]',
-  CANCELLED: 'text-faint border-line-strong',
+  AWAITING_DEPOSIT: 'text-muted',
+  WATCHING: 'text-info',
+  EXECUTING: 'text-accent',
+  EXECUTED: 'text-positive',
+  FAILED: 'text-negative',
+  CANCELLED: 'text-faint',
+};
+
+const STATUS_LABEL: Record<SnipeStatus, string> = {
+  AWAITING_DEPOSIT: 'Needs deposit',
+  WATCHING: 'Watching',
+  EXECUTING: 'Sending',
+  EXECUTED: 'Paid',
+  FAILED: 'Failed',
+  CANCELLED: 'Cancelled',
 };
 
 export function StatusBadge({ status }: { status: SnipeStatus }) {
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium tracking-wide',
+        'inline-flex items-center gap-1.5 text-[13px] font-medium',
         STATUS_STYLES[status],
       )}
     >
-      {status === 'WATCHING' && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
+      {status !== 'EXECUTING' && <span className={cx('size-1.5 rounded-full bg-current', status === 'WATCHING' && 'animate-pulse')} />}
       {status === 'EXECUTING' && <Spinner className="size-2.5" />}
-      {status === 'AWAITING_DEPOSIT' ? 'NEEDS DEPOSIT' : status}
+      {STATUS_LABEL[status]}
     </span>
   );
 }
@@ -113,7 +126,7 @@ export function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-[13px] font-medium text-muted">
+      <label htmlFor={htmlFor} className="block text-[13px] font-medium text-fg/80">
         {label}
       </label>
       {children}
@@ -127,8 +140,8 @@ export function Field({
 }
 
 const inputBase =
-  'h-10 w-full rounded-md border border-line-strong bg-bg px-3 text-sm text-fg placeholder:text-faint ' +
-  'focus:border-muted focus:outline-none aria-[invalid=true]:border-negative/60';
+  'h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] text-fg placeholder:text-faint ' +
+  'focus:border-accent focus:ring-3 focus:ring-accent/15 focus:outline-none aria-[invalid=true]:border-negative/60';
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...rest} className={cx(inputBase, className)} />;
@@ -161,15 +174,15 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="inline-flex rounded-md border border-line-strong bg-bg p-0.5">
+    <div className="inline-flex rounded-full bg-raised p-1">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 rounded-[5px] px-3 text-[13px] transition-colors',
-            o.value === value ? 'bg-raised text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]' : 'text-muted hover:text-fg',
+            'h-8 rounded-full px-3.5 text-[13px] font-medium transition-colors',
+            o.value === value ? 'bg-surface text-fg shadow-[0_1px_3px_rgba(12,35,64,0.12)]' : 'text-muted hover:text-fg',
           )}
         >
           {o.label}

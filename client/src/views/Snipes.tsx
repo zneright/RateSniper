@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { Icon } from '../components/Icon';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
+import { PageTitle } from './Vault';
 import {
   REASON_LABEL,
   describeRecipient,
@@ -74,13 +76,18 @@ export function Snipes({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-line bg-surface">
+      <PageTitle
+        title="Snipes"
+        action={
+          <Button variant="primary" onClick={onNewSnipe}>
+            <Icon name="plus" className="size-4" /> New snipe
+          </Button>
+        }
+      />
+      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="flex items-center gap-2 text-sm font-medium">
-              Demo mode
-              <span className="rounded border border-line-strong px-1.5 py-px font-mono text-[10px] text-muted">JUDGES</span>
-            </p>
+            <p className="text-[15px] font-semibold">Demo mode</p>
             <p className="mt-0.5 text-[13px] text-muted">
               {nextUp
                 ? `Pretends the oracle just printed ${nextUp.pair} ${formatRate(nextUp.pair, nextUp.targetRate)} and runs the real payout for the newest watching snipe.`
@@ -113,7 +120,7 @@ export function Snipes({
                   {shortAddress(demo.snipe.payout?.destination ?? '', 5)}
                 </span>
                 {demo.snipe.payout?.explorerUrl && (
-                  <a href={demo.snipe.payout.explorerUrl} target="_blank" rel="noreferrer" className="text-fg underline-offset-2 hover:underline">
+                  <a href={demo.snipe.payout.explorerUrl} target="_blank" rel="noreferrer" className="font-medium text-accent underline-offset-2 hover:underline">
                     View transaction ↗
                   </a>
                 )}
@@ -127,7 +134,7 @@ export function Snipes({
 
       <Card>
         <CardHeader
-          title="Snipes"
+          title="All snipes"
           description={`${watchingCount} watching · ${snipes.length - watchingCount} done`}
           action={
             <Segmented<Filter>
@@ -164,85 +171,130 @@ export function Snipes({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-muted">
-                  <th className="px-5 py-2.5 font-normal">Created</th>
-                  <th className="px-5 py-2.5 font-normal">Trigger</th>
-                  <th className="px-5 py-2.5 text-right font-normal">Amount</th>
-                  <th className="px-5 py-2.5 font-normal">Recipient</th>
-                  <th className="px-5 py-2.5 font-normal">Status</th>
-                  <th className="px-5 py-2.5 font-normal">Result</th>
-                  <th className="px-5 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((s) => (
-                  <tr key={s.id} className="border-b border-line align-top last:border-0 hover:bg-raised/50">
-                    <td className="num px-5 py-3.5 whitespace-nowrap text-muted">{formatDateTime(s.createdAt)}</td>
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <span className="text-muted">{s.pair}</span>{' '}
+          <ul className="divide-y divide-line">
+            {rows.map((s) => (
+              <li key={s.id} className="px-5 py-5 transition-colors hover:bg-raised/40">
+                <div className="flex items-start gap-4">
+                  <span className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-raised text-[12px] font-semibold text-muted sm:flex">
+                    {s.pair.split('/')[1]}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                      <div className="min-w-0">
+                        <p className="num text-[17px] font-semibold tracking-tight">
+                          {formatAmount(s.amount)} <span className="text-[14px] font-medium text-muted">USDC</span>
+                        </p>
+                        <p className="mt-0.5 truncate text-[13px] text-muted">
+                          to{' '}
+                          <span className={s.recipient.kind === 'stellar' ? 'font-mono text-[12px] text-fg' : 'text-fg'}>
+                            {describeRecipient(s.recipient)}
+                          </span>
+                        </p>
+                      </div>
+                      <StatusBadge status={s.status} />
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                      <span className="text-muted">{s.pair}</span>
                       <span className="num font-medium">≥ {formatRate(s.pair, s.targetRate)}</span>
                       <SafetyNets snipe={s} />
-                      {s.status === 'WATCHING' && <Distance snipe={s} rate={rates[s.pair]?.value} />}
-                    </td>
-                    <td className="num px-5 py-3.5 text-right whitespace-nowrap">
-                      {formatAmount(s.amount)} <span className="text-faint">USDC</span>
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <span className={s.recipient.kind === 'stellar' ? 'font-mono text-[13px]' : ''}>
-                        {describeRecipient(s.recipient)}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge status={s.status} />
-                    </td>
-                    <td className="max-w-[280px] px-5 py-3.5 text-[13px] text-muted">
-                      <Result snipe={s} busy={pending === s.id} />
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      {s.status === 'AWAITING_DEPOSIT' && (
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            loading={pending === s.id}
-                            disabled={pending !== null}
-                            onClick={() => onFund(s.id)}
-                          >
-                            Deposit
-                          </Button>
+                      <span className="num ml-auto text-[12px] text-faint">{formatDateTime(s.createdAt)}</span>
+                    </div>
+
+                    {s.status === 'WATCHING' && <Progress snipe={s} rate={rates[s.pair]?.value} />}
+
+                    <Timeline snipe={s} />
+
+                    <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+                      <div className="min-w-0 text-[13px] text-muted">
+                        <Result snipe={s} busy={pending === s.id} />
+                      </div>
+                      {(s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING') && (
+                        <div className="flex gap-2">
+                          {s.status === 'AWAITING_DEPOSIT' ? (
+                            <Button size="sm" variant="primary" loading={pending === s.id} disabled={pending !== null} onClick={() => onFund(s.id)}>
+                              Deposit
+                            </Button>
+                          ) : (
+                            <Button size="sm" loading={pending === s.id} disabled={pending !== null} onClick={() => simulate(s.id)}>
+                              Simulate
+                            </Button>
+                          )}
                           <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => onCancel(s.id)}>
                             Cancel
                           </Button>
                         </div>
                       )}
-                      {s.status === 'WATCHING' && (
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            loading={pending === s.id}
-                            disabled={pending !== null}
-                            onClick={() => simulate(s.id)}
-                          >
-                            Simulate
-                          </Button>
-                          <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => onCancel(s.id)}>
-                            Cancel
-                          </Button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
     </div>
+  );
+}
+
+// How far the rate has travelled from where it was when the snipe was set to the target.
+function Progress({ snipe: s, rate }: { snipe: Snipe; rate?: number }) {
+  if (!rate) return null;
+  const start = s.createdRate ?? rate;
+  const span = s.targetRate - start;
+  const pct = span <= 0 ? 100 : Math.max(0, Math.min(100, ((rate - start) / span) * 100));
+  const gap = ((s.targetRate - rate) / rate) * 100;
+  return (
+    <div className="mt-3">
+      <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+        <div
+          className={`h-full rounded-full transition-[width] duration-700 ${gap <= 0 ? 'bg-positive' : 'bg-accent'}`}
+          style={{ width: `${Math.max(pct, 3)}%` }}
+        />
+      </div>
+      <p className="num mt-1.5 text-[12px] text-muted">
+        {gap <= 0 ? (
+          <span className="text-positive">At target, fires on the next check</span>
+        ) : (
+          <>
+            Now {formatRate(s.pair, rate)} · {formatPct(gap)} to go
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+const STEPS = ['Funded', 'Watching', 'Paid'] as const;
+
+function Timeline({ snipe: s }: { snipe: Snipe }) {
+  if (s.status === 'CANCELLED' || s.status === 'FAILED') return null;
+  const reached =
+    s.status === 'AWAITING_DEPOSIT' ? 0 : s.status === 'WATCHING' ? 2 : s.status === 'EXECUTING' ? 2 : 3;
+  const labels = s.deposit?.txHash || s.status === 'AWAITING_DEPOSIT' ? STEPS : (['Created', 'Watching', 'Paid'] as const);
+  return (
+    <ol className="mt-3 flex items-center gap-2 text-[11px] font-medium">
+      {labels.map((label, i) => {
+        const done = i < reached;
+        const current = i === reached - 1 && s.status !== 'EXECUTED';
+        return (
+          <li key={label} className="flex items-center gap-2">
+            {i > 0 && <span className={`h-px w-5 sm:w-8 ${done ? 'bg-accent/50' : 'bg-line-strong'}`} />}
+            <span className={`flex items-center gap-1.5 ${done ? 'text-fg' : 'text-faint'}`}>
+              <span
+                className={`flex size-4 items-center justify-center rounded-full ${
+                  done ? (current ? 'bg-info/15 text-info' : 'bg-accent text-white') : 'border border-line-strong'
+                }`}
+              >
+                {done && !current && <Icon name="check" className="size-2.5" />}
+                {current && <span className="size-1.5 animate-pulse rounded-full bg-info" />}
+              </span>
+              {label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -253,7 +305,7 @@ function SafetyNets({ snipe: s }: { snipe: Snipe }) {
     s.sendBy &&
       `by ${new Date(s.sendBy).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
   ].filter(Boolean);
-  return <div className="num mt-0.5 text-xs text-muted">{parts.join(' · ')}</div>;
+  return <span className="num text-[12px] text-muted">{parts.join(' · ')}</span>;
 }
 
 function SavingsLine({ snipe }: { snipe: Snipe }) {
@@ -262,22 +314,12 @@ function SavingsLine({ snipe }: { snipe: Snipe }) {
   return <div className={`num text-xs ${sv.pct >= 0 ? 'text-positive' : 'text-negative'}`}>{formatSavings(sv)}</div>;
 }
 
-function Distance({ snipe, rate }: { snipe: Snipe; rate?: number }) {
-  if (!rate) return null;
-  const gap = ((snipe.targetRate - rate) / rate) * 100;
-  return (
-    <div className="num mt-0.5 text-xs text-faint">
-      {gap <= 0 ? <span className="text-positive">At target, fires on next check</span> : `${formatPct(gap)} away · now ${formatRate(snipe.pair, rate)}`}
-    </div>
-  );
-}
-
 const xlm = (amount: string) => `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
 
 function TxLink({ href, children }: { href?: string; children: ReactNode }) {
   if (!href) return <>{children}</>;
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-fg hover:underline">
+    <a href={href} target="_blank" rel="noreferrer" className="text-accent hover:underline">
       {children} ↗
     </a>
   );
@@ -345,7 +387,7 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
       {p && (
         <div className="flex flex-wrap items-center gap-x-2 text-xs">
           {p.explorerUrl ? (
-            <a href={p.explorerUrl} target="_blank" rel="noreferrer" className="font-mono text-fg hover:underline">
+            <a href={p.explorerUrl} target="_blank" rel="noreferrer" className="font-mono text-accent hover:underline">
               {p.txHash?.slice(0, 10)}… ↗
             </a>
           ) : (

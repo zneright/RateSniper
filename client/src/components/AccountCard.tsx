@@ -1,23 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Wallet } from '../hooks/useWallet';
-import { formatAmount } from '../lib/format';
+import { formatAmount, shortAddress } from '../lib/format';
 import { explorerAccountUrl, fundWithFriendbot, type AccountBalances } from '../lib/stellar';
 import { CopyButton } from './CopyButton';
+import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
-import { Button, Card, CardHeader, Spinner } from './ui';
-
-function Balance({ label, value, sub, loading }: { label: string; value: string; sub: string; loading?: boolean }) {
-  return (
-    <div className="px-5 py-4">
-      <p className="flex items-center gap-2 text-xs text-muted">
-        {label}
-        {loading && <Spinner className="size-2.5 text-faint" />}
-      </p>
-      <p className="num mt-1.5 text-2xl font-medium tracking-tight">{value}</p>
-      <p className="mt-0.5 text-xs text-faint">{sub}</p>
-    </div>
-  );
-}
+import { Button, Card, Spinner, cx } from './ui';
 
 function errorText(err: unknown) {
   return err instanceof Error ? err.message : 'Something went wrong';
@@ -29,12 +17,14 @@ export function AccountCard({
   balancesLoading,
   balancesError,
   onRefresh,
+  onNewSnipe,
 }: {
   wallet: Wallet;
   balances: AccountBalances | null;
   balancesLoading: boolean;
   balancesError: string | null;
   onRefresh: () => Promise<void>;
+  onNewSnipe: () => void;
 }) {
   const [funding, setFunding] = useState(false);
   const toast = useToast();
@@ -67,109 +57,147 @@ export function AccountCard({
     }
   };
 
+  const firstLoad = balancesLoading && !balances;
   const xlm = balances ? formatAmount(balances.xlm, 2) : '—';
-  const usdc = balances?.usdc != null ? formatAmount(balances.usdc, 2) : '—';
-  const usdcSub = !balances ? 'Testnet USDC' : balances.usdc == null ? 'No trustline yet' : 'Testnet USDC';
+  const usdc = balances?.usdc != null ? formatAmount(balances.usdc, 2) : null;
+  const needsFunding = balances && !balances.exists;
+  const needsTrustline = balances?.exists && balances.usdc == null;
 
   return (
-    <Card className="lg:col-span-2">
-      <CardHeader
-        title="Stellar account"
-        description={
-          wallet.user?.email ? `Signed in as ${wallet.user.email}` : 'Seedless wallet on Stellar testnet'
-        }
-        action={
-          wallet.address && (
-            <Button size="sm" variant="ghost" onClick={onRefresh} disabled={balancesLoading}>
-              Refresh
-            </Button>
-          )
-        }
-      />
-
-      <div className="px-5 py-5">
-        {!wallet.configured ? (
-          <Empty
-            title="Wallet login is off"
-            body={
-              <>
-                Add <code className="font-mono text-fg">VITE_CAVOS_APP_ID</code> to{' '}
-                <code className="font-mono text-fg">client/.env</code> and restart the dev server.
-              </>
-            }
-          />
-        ) : wallet.address ? (
-          <div className="space-y-4">
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-muted">Address</p>
-                <span className="text-xs text-faint">
-                  {!balances ? '' : balances.exists ? 'Active on testnet' : 'Not on-chain yet'}
-                </span>
+    <Card className="overflow-hidden lg:col-span-2">
+      <div className="relative overflow-hidden bg-navy px-6 pt-6 pb-5 text-white dark:bg-[#0f2c52]">
+        <div className="relative">
+          {!wallet.configured ? (
+            <SignedOut
+              title="Wallet login is off"
+              body={
+                <>
+                  Add <code className="font-mono">VITE_CAVOS_APP_ID</code> to <code className="font-mono">client/.env</code> and
+                  restart the dev server.
+                </>
+              }
+            />
+          ) : wallet.address ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[13px] text-white/70">{wallet.user?.email ?? 'Your wallet'}</p>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[12px]" title={wallet.address}>
+                    {shortAddress(wallet.address, 5)}
+                  </span>
+                  <CopyButton value={wallet.address} dark />
+                </div>
               </div>
-              <p className="mt-1.5 font-mono text-[13px] leading-relaxed break-all">{wallet.address}</p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <CopyButton value={wallet.address} />
-                <a
-                  href={explorerAccountUrl(wallet.address)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-7 items-center rounded border border-line-strong px-2 text-xs text-muted hover:text-fg"
-                >
-                  View on explorer ↗
-                </a>
+
+              <div className="mt-6 flex items-end gap-3">
+                <p className="num text-[40px] leading-none font-semibold tracking-tight sm:text-[44px]">
+                  {firstLoad ? <span className="inline-block h-10 w-40 animate-pulse rounded-lg bg-white/15 align-middle" /> : (usdc ?? xlm)}
+                </p>
+                {!firstLoad && <span className="pb-1 text-[15px] font-medium text-white/70">{usdc ? 'USDC' : 'XLM'}</span>}
               </div>
+              <p className="num mt-2 text-[13px] text-white/70">
+                {firstLoad
+                  ? 'Loading balances…'
+                  : usdc
+                    ? `${xlm} XLM`
+                    : needsFunding
+                      ? 'Not on testnet yet. Fund it to get started.'
+                      : needsTrustline
+                        ? 'No USDC trustline yet'
+                        : 'Testnet balance'}
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-5 sm:gap-7">
+                <QuickAction icon="drop" label="Fund" busy={funding} highlight={!!needsFunding} onClick={fund} />
+                <QuickAction icon="plus" label="New snipe" onClick={onNewSnipe} />
+                {needsTrustline && (
+                  <QuickAction icon="link" label="Add USDC" busy={wallet.trustlinePending} onClick={addTrustline} />
+                )}
+                <QuickAction icon="refresh" label="Refresh" busy={balancesLoading} onClick={() => void onRefresh()} />
+                <QuickAction icon="external" label="Explorer" href={explorerAccountUrl(wallet.address)} />
+              </div>
+            </>
+          ) : wallet.connecting ? (
+            <div className="flex items-center gap-3 py-6 text-[15px] text-white/80">
+              <Spinner /> Setting up your wallet…
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-              <Button
-                size="sm"
-                variant={balances && !balances.exists ? 'primary' : 'secondary'}
-                loading={funding}
-                onClick={fund}
-              >
-                Fund testnet wallet (Friendbot)
-              </Button>
-              {balances?.exists && balances.usdc == null && (
-                <Button size="sm" loading={wallet.trustlinePending} onClick={addTrustline}>
-                  Add USDC trustline
-                </Button>
-              )}
-            </div>
-
-            <DeviceNotice wallet={wallet} />
-
-            {balancesError && <p className="text-xs text-negative">Couldn't load balances: {balancesError}</p>}
-          </div>
-        ) : wallet.connecting ? (
-          <div className="flex items-center gap-3 rounded-md border border-line-strong px-4 py-4 text-sm text-muted">
-            <Spinner /> Setting up your wallet…
-          </div>
-        ) : (
-          <Empty
-            title="Not connected"
-            body="Sign in with email or Google to get a Stellar address. No seed phrase, no extension."
-            action={
-              <Button size="sm" variant="primary" onClick={wallet.signIn}>
-                Sign in
-              </Button>
-            }
-            error={wallet.authError}
-          />
-        )}
-      </div>
-
-      <div className="grid grid-cols-2 border-t border-line">
-        <div className="border-r border-line">
-          <Balance label="XLM" value={xlm} sub="Native balance" loading={balancesLoading && !balances} />
+          ) : (
+            <SignedOut
+              title="Get a Stellar wallet in one step"
+              body="Sign in with email or Google. No seed phrase, no extension. You can still try snipes without it."
+              action={
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={wallet.signIn}
+                    className="h-10 rounded-full bg-white px-5 text-sm font-medium text-navy hover:bg-mist"
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    onClick={onNewSnipe}
+                    className="h-10 rounded-full border border-white/30 px-5 text-sm font-medium text-white hover:bg-white/10"
+                  >
+                    Try a demo snipe
+                  </button>
+                </div>
+              }
+              error={wallet.authError}
+            />
+          )}
         </div>
-        <Balance label="USDC" value={usdc} sub={usdcSub} loading={balancesLoading && !balances} />
       </div>
+
+      {wallet.address && (balancesError || wallet.needsDeviceApproval) && (
+        <div className="space-y-3 px-6 py-4">
+          <DeviceNotice wallet={wallet} />
+          {balancesError && <p className="text-[13px] text-negative">Couldn't load balances: {balancesError}</p>}
+        </div>
+      )}
     </Card>
   );
 }
 
-function Empty({
+function QuickAction({
+  icon,
+  label,
+  onClick,
+  href,
+  busy,
+  highlight,
+}: {
+  icon: IconName;
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  busy?: boolean;
+  highlight?: boolean;
+}) {
+  const circle = cx(
+    'flex size-11 items-center justify-center rounded-full transition-colors',
+    highlight ? 'bg-white text-navy' : 'bg-white/10 text-white group-hover:bg-white/20',
+  );
+  const inner = (
+    <>
+      <span className={circle}>{busy ? <Spinner /> : <Icon name={icon} />}</span>
+      <span className="text-[12px] font-medium text-white/85">{label}</span>
+    </>
+  );
+  const cls = 'group flex w-14 flex-col items-center gap-1.5 disabled:opacity-60';
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className={cls}>
+        {inner}
+      </a>
+    );
+  }
+  return (
+    <button type="button" onClick={onClick} disabled={busy} className={cls}>
+      {inner}
+    </button>
+  );
+}
+
+function SignedOut({
   title,
   body,
   action,
@@ -181,20 +209,16 @@ function Empty({
   error?: string | null;
 }) {
   return (
-    <div className="rounded-md border border-dashed border-line-strong px-4 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-sm">{title}</p>
-          <p className="mt-0.5 text-[13px] text-muted">{body}</p>
-        </div>
-        {action}
-      </div>
-      {error && <p className="mt-3 text-xs text-negative">{error}</p>}
+    <div className="py-2">
+      <p className="text-[13px] text-white/70">Your wallet</p>
+      <h2 className="mt-3 max-w-md text-[26px] leading-tight font-semibold tracking-tight">{title}</h2>
+      <p className="mt-2 max-w-md text-[14px] leading-relaxed text-white/75">{body}</p>
+      {action && <div className="mt-5">{action}</div>}
+      {error && <p className="mt-3 text-[13px] text-[#ffc2bf]">{error}</p>}
     </div>
   );
 }
 
-// Cavos keeps the wallet key in the browser that created it. Another browser can
 // A browser that hasn't held this wallet before needs its key. With social recovery on,
 // Cavos restores it from the login on its own; this shows that happening and the rare way out.
 function DeviceNotice({ wallet }: { wallet: Wallet }) {
@@ -284,10 +308,10 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
 }
 
 function Notice({ tone, title, children }: { tone: 'warn' | 'muted'; title: string; children: ReactNode }) {
-  const box = tone === 'warn' ? 'border-warn/25 bg-warn/[0.06]' : 'border-line bg-raised';
+  const box = tone === 'warn' ? 'border-warn/25 bg-warn/[0.07]' : 'border-line bg-raised';
   return (
-    <div className={`rounded-md border px-3 py-3 text-[13px] ${box}`}>
-      <p className={`flex items-center gap-2 ${tone === 'warn' ? 'text-warn' : 'text-fg'}`}>
+    <div className={`rounded-xl border px-4 py-3 text-[13px] ${box}`}>
+      <p className={`flex items-center gap-2 font-medium ${tone === 'warn' ? 'text-warn' : 'text-fg'}`}>
         {tone === 'muted' && <Spinner />}
         {title}
       </p>

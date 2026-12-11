@@ -159,6 +159,7 @@ On the free plan, snipes reset when the service redeploys, and the service sleep
 
 ```
 client/   React app (views, hooks, Cavos + Horizon helpers)
+  src/landing/                the public landing page; its 3D chart (three.js) loads only there
 server/   API, worker, Reflector reader, payout adapters
   src/services/reflector.ts   oracle reads, cache, fallback
   src/services/payout.ts      Fystack + treasury payouts

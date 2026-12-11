@@ -135,7 +135,7 @@ function Shell({ children, action, muted }: { children: React.ReactNode; action?
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="text-sm font-medium">Telegram alerts</h2>
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">Telegram alerts</h2>
           <p className={`mt-0.5 text-[13px] ${muted ? 'text-muted' : 'text-fg'}`}>{children}</p>
         </div>
         {action}

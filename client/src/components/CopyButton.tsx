@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
 import { cx } from './ui';
 
-export function CopyButton({ value, label = 'Copy', className }: { value: string; label?: string; className?: string }) {
+export function CopyButton({
+  value,
+  label = 'Copy',
+  className,
+  dark,
+}: {
+  value: string;
+  label?: string;
+  className?: string;
+  dark?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -24,8 +34,10 @@ export function CopyButton({ value, label = 'Copy', className }: { value: string
       type="button"
       onClick={copy}
       className={cx(
-        'inline-flex h-7 items-center gap-1.5 rounded border border-line-strong px-2 text-xs transition-colors',
-        copied ? 'text-positive' : 'text-muted hover:text-fg',
+        'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors',
+        dark
+          ? cx('bg-white/10 hover:bg-white/20', copied ? 'text-[#9ff0cf]' : 'text-white/85')
+          : cx('border border-line-strong', copied ? 'text-positive' : 'text-muted hover:text-fg'),
         className,
       )}
     >

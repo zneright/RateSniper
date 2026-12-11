@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { RateChart } from '../components/RateChart';
-import { Button, Card, CardHeader, Field, Input, Segmented, Select } from '../components/ui';
+import { Icon } from '../components/Icon';
+import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../components/ui';
+import { PageTitle } from './Vault';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { PAIRS, PAIR_BY_ID } from '../lib/pairs';
 import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/format';
@@ -71,10 +73,11 @@ export function CreateSnipe({
   cantSign?: boolean;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
 }) {
-  const [form, setForm] = useState<FormState>({
+  const [form, setForm] = useState<FormState>(() => ({
     pair: 'USD/PHP',
     amount: '100',
     target: '',
+    ...takeDraft(),
     kind: 'bank',
     address: '',
     bank: PAIR_BY_ID['USD/PHP'].banks[0],
@@ -82,7 +85,7 @@ export function CreateSnipe({
     accountName: '',
     sendBy: '',
     floor: '',
-  });
+  }));
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -141,93 +144,130 @@ export function CreateSnipe({
   };
 
   return (
+    <div className="space-y-6">
+      <PageTitle title="New snipe" />
     <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <Card>
-        <CardHeader title="New snipe" description="Set a rate. We watch it around the clock and send when it's hit." />
 
         <div className="space-y-6 px-5 py-5">
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Pair" htmlFor="pair">
-              <Select id="pair" value={form.pair} onChange={(e) => changePair(e.target.value as Pair)}>
-                {PAIRS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.id}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Amount" htmlFor="amount" error={show('amount')} hint={signedIn ? 'USDC value. You deposit the XLM equivalent from your wallet.' : 'USDC value. Sign in to fund it from your own wallet.'}>
-              <div className="relative">
-                <Input
+          {/* the send / receive ticket */}
+          <div className="rounded-2xl border border-line-strong bg-raised/60 p-1.5">
+            <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
+              <label htmlFor="amount" className="text-[13px] font-medium text-muted">
+                You send
+              </label>
+              <div className="mt-1 flex items-center gap-3">
+                <input
                   id="amount"
                   type="number"
                   inputMode="decimal"
                   min="0"
                   step="0.01"
+                  placeholder="0.00"
                   value={form.amount}
                   onChange={(e) => set('amount', e.target.value)}
                   aria-invalid={!!show('amount')}
-                  className="num pr-16"
+                  className="num w-full min-w-0 bg-transparent text-[30px] font-semibold tracking-tight text-fg outline-none placeholder:text-line-strong"
                 />
-                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-faint">
+                <span className="flex shrink-0 items-center gap-2 rounded-full bg-raised py-1.5 pr-3.5 pl-1.5 text-[14px] font-semibold">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-accent text-[10px] text-white">$</span>
                   USDC
                 </span>
               </div>
-            </Field>
-          </div>
-
-          <Field
-            label={`Target rate (${form.pair})`}
-            htmlFor="target"
-            error={show('target')}
-            hint={
-              current !== undefined && (
-                <>
-                  Now <span className="num text-muted">{formatRate(form.pair, current)}</span>
-                  {gap !== undefined && (
-                    <>
-                      {' · '}
-                      <span className="num">{formatPct(gap)}</span> from current
-                    </>
-                  )}
-                </>
-              )
-            }
-          >
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-faint">
-                  ≥ {info.prefix}
-                </span>
-                <Input
-                  id="target"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step={1 / 10 ** info.decimals}
-                  placeholder={current ? formatRate(form.pair, current) : ''}
-                  value={form.target}
-                  onChange={(e) => set('target', e.target.value)}
-                  aria-invalid={!!show('target')}
-                  className="num pl-10"
-                />
-              </div>
-              {current !== undefined &&
-                [0.5, 1, 2].map((pct) => (
-                  <Button
-                    key={pct}
-                    type="button"
-                    size="md"
-                    variant="ghost"
-                    className="num hidden border border-line px-2.5 sm:inline-flex"
-                    onClick={() => set('target', (current * (1 + pct / 100)).toFixed(info.decimals))}
-                  >
-                    +{pct}%
-                  </Button>
-                ))}
+              {show('amount') ? (
+                <p className="mt-1 text-xs text-negative">{show('amount')}</p>
+              ) : (
+                <p className="mt-1 text-xs text-faint">
+                  {signedIn ? 'You deposit the XLM equivalent from your wallet.' : 'Sign in to fund it from your own wallet.'}
+                </p>
+              )}
             </div>
-          </Field>
+
+            <div className="px-4 py-3.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-muted">
+                  <Icon name="swap" className="size-3.5" />
+                </span>
+                <label htmlFor="target" className="text-[13px] text-muted">
+                  Send when {form.pair} reaches
+                </label>
+                <div className="relative w-36">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[13px] text-faint">
+                    ≥ {info.prefix}
+                  </span>
+                  <input
+                    id="target"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step={1 / 10 ** info.decimals}
+                    placeholder={current ? formatRate(form.pair, current) : ''}
+                    value={form.target}
+                    onChange={(e) => set('target', e.target.value)}
+                    aria-invalid={!!show('target')}
+                    className="num h-9 w-full rounded-lg border border-line-strong bg-surface pr-2 pl-9 text-[14px] font-semibold outline-none focus:border-accent focus:ring-3 focus:ring-accent/15 aria-[invalid=true]:border-negative/60"
+                  />
+                </div>
+                {current !== undefined && (
+                  <div className="flex gap-1.5">
+                    {[0.5, 1, 2].map((pct) => (
+                      <Chip key={pct} onClick={() => set('target', (current * (1 + pct / 100)).toFixed(info.decimals))}>
+                        +{pct}%
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <p className="num mt-2 text-xs text-muted sm:pl-10">
+                {show('target') ? (
+                  <span className="text-negative">{show('target')}</span>
+                ) : current !== undefined ? (
+                  <>
+                    Now {formatRate(form.pair, current)}
+                    {gap !== undefined && <> · {formatPct(gap)} from current</>}
+                  </>
+                ) : (
+                  'Waiting for the oracle…'
+                )}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
+              <label htmlFor="pair" className="text-[13px] font-medium text-muted">
+                {form.kind === 'bank' && info.base === 'USD' ? 'They receive at least' : 'Pair'}
+              </label>
+              <div className="mt-1 flex items-center gap-3">
+                <p className="num min-w-0 flex-1 truncate text-[30px] font-semibold tracking-tight">
+                  {localPayout !== undefined ? (
+                    <>
+                      <span className="text-faint">{info.prefix}</span>
+                      {formatAmount(localPayout)}
+                    </>
+                  ) : (
+                    <span className="text-line-strong">—</span>
+                  )}
+                </p>
+                <div className="relative shrink-0">
+                  <select
+                    id="pair"
+                    value={form.pair}
+                    onChange={(e) => changePair(e.target.value as Pair)}
+                    className="h-9 appearance-none rounded-full bg-raised pr-8 pl-3.5 text-[14px] font-semibold outline-none focus:ring-3 focus:ring-accent/15"
+                  >
+                    {PAIRS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id}
+                      </option>
+                    ))}
+                  </select>
+                  <svg aria-hidden viewBox="0 0 16 16" className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-muted">
+                    <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-faint">{info.name}</p>
+            </div>
+          </div>
 
           <div className="grid gap-5 sm:grid-cols-2">
             <Field
@@ -242,7 +282,7 @@ export function CreateSnipe({
                 value={form.sendBy}
                 onChange={(e) => set('sendBy', e.target.value)}
                 aria-invalid={!!show('sendBy')}
-                className="num [color-scheme:dark]"
+                className="num"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {SEND_BY_PRESETS.map((p) => (
@@ -289,7 +329,7 @@ export function CreateSnipe({
             </Field>
           </div>
 
-          <div className="rounded-md border border-line bg-bg/40 px-3 pt-3 pb-2">
+          <div className="rounded-xl border border-line px-3 pt-3 pb-2">
             <div className="mb-1 flex items-center justify-between gap-3">
               <p className="text-xs text-muted">
                 {form.pair} · last {range === '24h' ? '24 hours' : '7 days'}
@@ -320,7 +360,7 @@ export function CreateSnipe({
 
           <div className="space-y-4 border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-medium">Recipient</h3>
+              <h3 className="text-[15px] font-semibold tracking-tight">Recipient</h3>
               <Segmented<RecipientKind>
                 value={form.kind}
                 onChange={(v) => set('kind', v)}
@@ -380,7 +420,7 @@ export function CreateSnipe({
         </div>
       </Card>
 
-      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+      <aside className="space-y-4 lg:sticky lg:top-10 lg:self-start">
         <Card>
           <CardHeader title="Summary" />
           <dl className="space-y-3 px-5 py-4 text-sm">
@@ -412,12 +452,12 @@ export function CreateSnipe({
             <Row label="Checked">Every minute</Row>
           </dl>
           {floor > 0 && current !== undefined && floor >= current && (
-            <p className="mx-5 mb-4 rounded-md border border-warn/25 bg-warn/[0.06] px-3 py-2 text-xs text-warn">
+            <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
               Stop-loss is at or above the current rate, so this will send on the next check.
             </p>
           )}
           {gap !== undefined && gap <= 0 && (
-            <p className="mx-5 mb-4 rounded-md border border-warn/25 bg-warn/[0.06] px-3 py-2 text-xs text-warn">
+            <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
               Target is at or below the current rate, so this will fire on the next check.
             </p>
           )}
@@ -426,7 +466,7 @@ export function CreateSnipe({
               {signedIn ? 'Create and deposit' : 'Create demo snipe'}
             </Button>
             {cantSign && (
-              <p className="mt-3 text-xs text-warn">This browser can't sign for your wallet yet. See the note on the Vault page.</p>
+              <p className="mt-3 text-xs text-warn">This browser can't sign for your wallet yet. See the note on the Home page.</p>
             )}
             {submitError && <p className="mt-3 text-xs text-negative">{submitError}</p>}
             <p className="mt-3 text-xs leading-relaxed text-faint">
@@ -438,7 +478,24 @@ export function CreateSnipe({
         </Card>
       </aside>
     </form>
+    </div>
   );
+}
+
+// the landing page's converter hands over the numbers someone was just playing with
+function takeDraft(): { amount?: string; target?: string } {
+  try {
+    const raw = sessionStorage.getItem('rs:draft');
+    if (!raw) return {};
+    sessionStorage.removeItem('rs:draft');
+    const d = JSON.parse(raw) as { amount?: unknown; target?: unknown };
+    return {
+      ...(typeof d.amount === 'string' && d.amount ? { amount: d.amount } : {}),
+      ...(typeof d.target === 'string' && d.target ? { target: d.target } : {}),
+    };
+  } catch {
+    return {};
+  }
 }
 
 const HOUR = 3_600_000;
@@ -459,7 +516,7 @@ function Chip({ onClick, children }: { onClick: () => void; children: ReactNode 
     <button
       type="button"
       onClick={onClick}
-      className="num h-6 rounded border border-line px-2 text-[11px] text-muted transition-colors hover:border-line-strong hover:text-fg"
+      className="num h-7 rounded-full border border-line-strong bg-surface px-2.5 text-[12px] font-medium text-muted transition-colors hover:border-accent/40 hover:text-accent"
     >
       {children}
     </button>

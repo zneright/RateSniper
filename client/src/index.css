@@ -1,24 +1,62 @@
 @import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-bg: #0b0b0c;
-  --color-surface: #111113;
-  --color-raised: #17171a;
-  --color-line: #232327;
-  --color-line-strong: #303036;
-  --color-fg: #ececee;
-  --color-muted: #9a9aa2;
-  --color-faint: #63636b;
-  --color-positive: #7fd1a1;
-  --color-warn: #dcb672;
-  --color-negative: #e8807f;
+  /* app surfaces, built from the brand palette below */
+  --color-bg: #f3f7fb;
+  --color-surface: #ffffff;
+  --color-raised: #eef4f9;
+  --color-line: #e2eaf1;
+  --color-line-strong: #c9d7e3;
+  --color-fg: #0c2340;
+  --color-muted: #4d6782;
+  --color-faint: #7e93a8;
+  --color-positive: #0b8a5f;
+  --color-warn: #a86a12;
+  --color-negative: #c2413b;
+  --color-accent: #2754ba;
+  --color-info: #0079a3;
+
+  /* brand palette, used by the landing page now and the app later */
+  --color-navy: #123962;
+  --color-royal: #2754ba;
+  --color-cyan: #00aee6;
+  --color-slate: #799eb2;
+  --color-mist: #b1d4e5;
+  --color-paper: #f6f9fc;
+  --color-ink: #0c2340;
+}
+
+/* dark theme: the same palette, with navy as the ground and cyan as the highlight */
+.dark {
+  --color-bg: #08172a;
+  --color-surface: #0d2139;
+  --color-raised: #132c4a;
+  --color-line: #1a3658;
+  --color-line-strong: #254a72;
+  --color-fg: #e7f0f7;
+  --color-muted: #a3bccf;
+  --color-faint: #6f8ca6;
+  --color-positive: #3fcf99;
+  --color-warn: #f2b95c;
+  --color-negative: #ff8f88;
+  --color-accent: #4a7de6;
+  --color-info: #3fc6f2;
+  --color-paper: #08172a;
+  --color-ink: #e7f0f7;
 }
 
 @layer base {
   html {
+    color-scheme: light;
+  }
+
+  html.dark {
     color-scheme: dark;
   }
 
@@ -28,7 +66,8 @@
   }
 
   ::selection {
-    background: #3a3a42;
+    background: #b1d4e5;
+    color: #0c2340;
   }
 
   input[type="number"]::-webkit-outer-spin-button,
@@ -44,7 +83,7 @@
 
 @utility num {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum", "zero";
+  font-feature-settings: "tnum";
 }
 
 @utility toast-in {

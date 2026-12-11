@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-5 h-8 rounded-md bg-fg px-3 text-[13px] font-medium text-bg hover:bg-white"
+            className="mt-5 h-8 rounded-md bg-accent px-3 text-[13px] font-medium text-white hover:bg-navy"
           >
             Reload
           </button>
