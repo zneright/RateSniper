@@ -1,3 +1,4 @@
+import { markSigningIn } from './useHashView';
 import { useCallback, useState } from 'react';
 import { useCavos } from '@cavos/kit/react';
 import { USDC_ISSUER } from '../lib/stellar';
@@ -58,6 +59,7 @@ export function useWallet() {
     backedUp: cavos.walletStatus.recovery.protected,
     signInAgain: async () => {
       await cavos.logout();
+      markSigningIn();
       cavos.clearAuthError();
       cavos.openModal();
     },
@@ -67,6 +69,7 @@ export function useWallet() {
     passkeyPending,
     authError: cavos.authError,
     signIn: () => {
+      markSigningIn();
       cavos.clearAuthError();
       cavos.openModal();
     },

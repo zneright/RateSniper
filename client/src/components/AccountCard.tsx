@@ -64,8 +64,8 @@ export function AccountCard({
   const needsTrustline = balances?.exists && balances.usdc == null;
 
   return (
-    <Card className="overflow-hidden lg:col-span-2">
-      <div className="relative overflow-hidden bg-navy px-6 pt-6 pb-5 text-white dark:bg-[#0f2c52]">
+    <Card className="flex flex-col overflow-hidden lg:col-span-2">
+      <div className="relative flex-1 overflow-hidden bg-navy px-6 pt-6 pb-5 text-white dark:bg-[#0f2c52]">
         <div className="relative">
           {!wallet.configured ? (
             <SignedOut

@@ -4,18 +4,64 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b0b0c" />
+    <meta name="theme-color" content="#f3f7fb" />
     <title>RateSniper</title>
-  </head>
-  <body>
-    <div id="root"></div>
     <script>
-      // set the theme before first paint so dark mode doesn't flash white
+      // theme before first paint, so dark mode doesn't flash white
       try {
         var t = localStorage.getItem('rs:theme');
         if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
       } catch (e) {}
     </script>
+    <style>
+      #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #f3f7fb; transition: opacity 0.5s ease, visibility 0.5s; }
+      html.dark #intro { background: #08172a; }
+      #intro.intro-out { opacity: 0; visibility: hidden; }
+      .intro-stage { display: flex; flex-direction: column; align-items: center; gap: 26px; perspective: 900px; }
+      .intro-mark { width: 136px; transform-style: preserve-3d; animation: intro-tilt 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      .intro-mark svg { display: block; width: 100%; height: auto; overflow: visible; }
+      .face-a { fill: #10264a; } .ex-a { fill: #07152c; }
+      .face-b { fill: #0e8e62; } .ex-b { fill: #075c3f; }
+      html.dark .face-a { fill: #e7f0f7; } html.dark .ex-a { fill: #7d93a9; }
+      html.dark .face-b { fill: #19b07b; } html.dark .ex-b { fill: #0b6a49; }
+      .shard-a { animation: intro-a 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+      .shard-b { animation: intro-b 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both; }
+      .glint { animation: intro-glint 0.7s ease-in-out 0.95s both; }
+      .intro-word { font: 700 22px/1 "Schibsted Grotesk Variable", system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.02em; color: #0c2340; animation: intro-word 0.6s ease-out 0.85s both; }
+      html.dark .intro-word { color: #e7f0f7; }
+      .intro-bar { width: 72px; height: 2px; border-radius: 2px; background: rgba(121, 158, 178, 0.25); overflow: hidden; opacity: 0; animation: intro-word 0.4s ease-out 1.8s both; }
+      .intro-bar::after { content: ""; display: block; width: 40%; height: 100%; background: #2754ba; animation: intro-load 1s ease-in-out infinite; }
+      /* each shard travels tip-first along the cut: navy up and right, green down and left, until they lock */
+      @keyframes intro-a { from { transform: translate(-560px, 570px); opacity: 0; } 60% { opacity: 1; } }
+      @keyframes intro-b { from { transform: translate(560px, -570px); opacity: 0; } 60% { opacity: 1; } }
+      @keyframes intro-tilt { from { transform: rotateX(18deg) rotateY(-38deg) scale(0.86); } 70% { transform: rotateX(0) rotateY(4deg) scale(1.02); } }
+      @keyframes intro-glint { from { transform: skewX(-20deg) translateX(0); } to { transform: skewX(-20deg) translateX(1900px); } }
+      @keyframes intro-word { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      @keyframes intro-load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) {
+        .intro-mark, .shard, .glint, .intro-word { animation: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="intro" aria-hidden="true">
+      <div class="intro-stage">
+        <div class="intro-mark">
+        <svg viewBox="-20 -20 1220 990" aria-hidden="true">
+          <defs>
+            <clipPath id="intro-clip"><polygon points="10,311 946,10 135,832 343,392"/><polygon points="994,63 787,498 1119,580 184,885"/></clipPath>
+            <linearGradient id="intro-glint" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          </defs>
+          <g class="shard shard-a"><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(49 63)"/><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(42 54)"/><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(35 45)"/><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(28 36)"/><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(21 27)"/><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(14 18)"/><polygon class="ex-a" points="10,311 946,10 135,832 343,392" transform="translate(7 9)"/><polygon class="face-a" points="10,311 946,10 135,832 343,392"/></g>
+          <g class="shard shard-b"><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(49 63)"/><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(42 54)"/><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(35 45)"/><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(28 36)"/><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(21 27)"/><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(14 18)"/><polygon class="ex-b" points="994,63 787,498 1119,580 184,885" transform="translate(7 9)"/><polygon class="face-b" points="994,63 787,498 1119,580 184,885"/></g>
+          <g clip-path="url(#intro-clip)"><rect class="glint" x="-500" y="-100" width="360" height="1200" fill="url(#intro-glint)" transform="skewX(-20)"/></g>
+        </svg>
+        </div>
+        <div class="intro-word">RateSniper</div>
+        <div class="intro-bar"></div>
+      </div>
+    </div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

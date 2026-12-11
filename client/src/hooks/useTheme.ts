@@ -33,10 +33,16 @@ export function useTheme() {
 
   const toggle = useCallback(() => {
     const next: Theme = current() === 'dark' ? 'light' : 'dark';
-    document.documentElement.classList.toggle('dark', next === 'dark');
-    localStorage.setItem(KEY, next);
-    setTheme(next);
-    window.dispatchEvent(new Event('rs:theme'));
+    const apply = () => {
+      document.documentElement.classList.toggle('dark', next === 'dark');
+      localStorage.setItem(KEY, next);
+      setTheme(next);
+      window.dispatchEvent(new Event('rs:theme'));
+    };
+    // cross-fade where the browser supports it; a plain swap everywhere else
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(apply);
+    else apply();
   }, []);
 
   return [theme, toggle] as const;

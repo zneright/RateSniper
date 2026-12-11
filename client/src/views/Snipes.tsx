@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
+import { LogoLoader } from '../components/Logo';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
 import { PageTitle } from './Vault';
 import {
@@ -155,8 +156,8 @@ export function Snipes({
             <p className="mt-1 text-[13px] text-muted">{error}</p>
           </div>
         ) : loading && snipes.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-5 py-14 text-[13px] text-muted">
-            <Spinner /> Loading
+          <div className="flex justify-center px-5 py-14">
+            <LogoLoader label="Loading snipes" />
           </div>
         ) : rows.length === 0 ? (
           <div className="px-5 py-14 text-center">

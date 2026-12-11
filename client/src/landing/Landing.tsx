@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Logo, LogoMark } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { useRates } from '../hooks/useRates';
@@ -45,6 +46,7 @@ export default function Landing({ onOpenApp, onTryDemo }: { onOpenApp: () => voi
   const php = rates['USD/PHP']?.value;
   const live = status === 'live' || status === 'stale';
 
+  useReveal();
   useEffect(() => {
     document.title = 'RateSniper: send money when the rate is right';
   }, []);
@@ -62,8 +64,30 @@ export default function Landing({ onOpenApp, onTryDemo }: { onOpenApp: () => voi
   );
 }
 
-function Container({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto w-full max-w-6xl px-5 sm:px-8 ${className}`}>{children}</div>;
+function Container({ children, className = '', reveal }: { children: ReactNode; className?: string; reveal?: boolean }) {
+  return (
+    <div data-reveal={reveal || undefined} className={`mx-auto w-full max-w-6xl px-5 sm:px-8 ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+function useReveal() {
+  useEffect(() => {
+    const els = document.querySelectorAll<HTMLElement>('[data-reveal]');
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.add('is-in');
+          io.unobserve(e.target);
+        }
+      },
+      { rootMargin: '0px 0px -10% 0px' },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
 }
 
 function scrollTo(e: React.MouseEvent<HTMLAnchorElement>) {
@@ -77,7 +101,9 @@ function Nav({ onOpenApp }: { onOpenApp: () => void }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
       <Container className="flex h-16 items-center gap-8">
-        <span className="text-[19px] font-bold tracking-tight">RateSniper</span>
+        <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label="RateSniper">
+          <Logo size="lg" />
+        </a>
         <nav className="hidden items-center gap-7 text-[14px] text-muted md:flex">
           <a href="#how" onClick={scrollTo} className="hover:text-fg">
             How it works
@@ -91,7 +117,7 @@ function Nav({ onOpenApp }: { onOpenApp: () => void }) {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          <button onClick={onOpenApp} className="h-10 rounded-full bg-accent px-5 text-[14px] font-semibold text-white hover:brightness-110">
+          <button onClick={onOpenApp} className="h-10 rounded-full bg-accent px-5 text-[14px] font-semibold text-white hover:brightness-110 press">
             Open app
           </button>
         </div>
@@ -130,13 +156,13 @@ function Hero({
             there.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
-            <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110">
+            <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
               Open the app
             </button>
             <a
               href="#how"
               onClick={scrollTo}
-              className="flex h-12 items-center rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface"
+              className="flex h-12 items-center rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface press"
             >
               How it works
             </a>
@@ -222,7 +248,7 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
         )}
       </p>
 
-      <button onClick={go} className="mt-5 h-12 w-full rounded-full bg-fg text-[15px] font-semibold text-bg hover:opacity-90">
+      <button onClick={go} className="mt-5 h-12 w-full rounded-full bg-fg text-[15px] font-semibold text-bg hover:opacity-90 press">
         Set this snipe
       </button>
       <p className="mt-3 text-center text-[12px] text-faint">No sign-in needed to try it.</p>
@@ -240,7 +266,7 @@ function Market({ rates, points, php }: { rates: RateMap; points: PricePoint[]; 
 
   return (
     <section className="border-y border-line bg-surface">
-      <Container className="grid lg:grid-cols-[1fr_300px]">
+      <Container className="grid lg:grid-cols-[1fr_300px]" reveal>
         <div className="min-w-0 py-10 lg:pr-10">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -324,7 +350,7 @@ const STEPS = [
 function HowItWorks() {
   return (
     <section id="how" className="scroll-mt-16">
-      <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16">
+      <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16" reveal>
         <h2 className="text-[34px] leading-tight font-bold tracking-tight">How it works</h2>
         <ol>
           {STEPS.map((s, i) => (
@@ -354,7 +380,7 @@ const SAFETY = [
 function Safety() {
   return (
     <section id="safety" className="scroll-mt-16 border-t border-line bg-surface">
-      <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16">
+      <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16" reveal>
         <div>
           <h2 className="text-[34px] leading-tight font-bold tracking-tight">If the market doesn’t cooperate</h2>
           <p className="mt-4 text-[15px] leading-relaxed text-muted">Waiting for a better rate shouldn’t mean taking new risks.</p>
@@ -382,13 +408,13 @@ function Safety() {
 function Closing({ onOpenApp, onTryDemo }: { onOpenApp: () => void; onTryDemo: () => void }) {
   return (
     <section className="border-t border-line">
-      <Container className="flex flex-col gap-8 py-20 md:flex-row md:items-center md:justify-between">
+      <Container className="flex flex-col gap-8 py-20 md:flex-row md:items-center md:justify-between" reveal>
         <h2 className="max-w-xl text-[36px] leading-tight font-bold tracking-tight sm:text-[44px]">Pick a rate. Then stop watching it.</h2>
         <div className="flex flex-wrap gap-3">
-          <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110">
+          <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
             Open the app
           </button>
-          <button onClick={onTryDemo} className="h-12 rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface">
+          <button onClick={onTryDemo} className="h-12 rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface press">
             Try a demo snipe
           </button>
         </div>
@@ -401,7 +427,9 @@ function Footer() {
   return (
     <footer className="border-t border-line">
       <Container className="flex flex-wrap items-center justify-between gap-3 py-8 text-[13px] text-faint">
-        <span>RateSniper · Stellar testnet. Not real money.</span>
+        <span className="flex items-center gap-2.5">
+          <LogoMark className="h-4 w-auto" /> RateSniper · Stellar testnet. Not real money.
+        </span>
         <a href={REPO} target="_blank" rel="noreferrer" className="hover:text-fg">
           Source on GitHub
         </a>

@@ -7,6 +7,7 @@ import { formatRate, formatTime, shortAddress } from '../lib/format';
 import { PAIRS } from '../lib/pairs';
 import type { RateMap } from '../lib/types';
 import { Icon, type IconName } from './Icon';
+import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 import { Button, Spinner, cx } from './ui';
 
@@ -50,9 +51,9 @@ export function Shell({
     <div className="min-h-screen lg:pl-64">
       {/* desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
-        <div className="flex h-16 items-center gap-2 px-6">
-          <button onClick={() => onNavigate('home')} className="text-[18px] font-bold tracking-tight">
-            RateSniper
+        <div className="flex h-16 items-center gap-2.5 px-6">
+          <button onClick={() => onNavigate('home')} aria-label="RateSniper home">
+            <Logo />
           </button>
           <span className="text-[12px] text-faint">testnet</span>
           <ThemeToggle className="ml-auto -mr-2" />
@@ -91,8 +92,8 @@ export function Shell({
       {/* phone top bar */}
       <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <button onClick={() => onNavigate('home')} className="text-[17px] font-bold tracking-tight">
-            RateSniper
+          <button onClick={() => onNavigate('home')} aria-label="RateSniper home">
+            <Logo />
           </button>
           <div className="flex items-center gap-1">
             <ThemeToggle />
@@ -119,7 +120,11 @@ export function Shell({
         </div>
       )}
 
-      <main className="mx-auto max-w-5xl px-4 pt-6 pb-28 sm:px-8 lg:pt-10 lg:pb-16">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 pt-6 pb-28 sm:px-8 lg:pt-10 lg:pb-16">
+        <div key={view} className="view-in">
+          {children}
+        </div>
+      </main>
 
       {/* phone tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
@@ -146,7 +151,7 @@ function NavItem({ item, active, count, onClick }: { item: (typeof NAV)[number];
     <button
       onClick={onClick}
       className={cx(
-        'flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[14px] font-medium transition-colors',
+        'press flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[14px] font-medium',
         active ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
       )}
     >

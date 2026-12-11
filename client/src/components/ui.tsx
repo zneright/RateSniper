@@ -25,7 +25,7 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-colors',
+        'press inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1',
         'disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'h-8 px-3.5 text-[13px]' : 'h-10 px-5 text-sm',

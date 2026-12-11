@@ -40,3 +40,15 @@ createRoot(document.getElementById('root')!).render(
     </CavosProvider>
   </StrictMode>,
 );
+
+// The logo intro lives in index.html so it shows before any script loads. Let it
+// finish its run, then fade it out once the app underneath has mounted.
+const intro = document.getElementById('intro');
+if (intro) {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wait = still ? 150 : Math.max(0, 2400 - performance.now());
+  window.setTimeout(() => {
+    intro.classList.add('intro-out');
+    window.setTimeout(() => intro.remove(), 600);
+  }, wait);
+}

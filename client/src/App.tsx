@@ -1,5 +1,6 @@
 import { TelegramAlerts } from './components/TelegramAlerts';
 import { AccountCard } from './components/AccountCard';
+import { LogoLoader } from './components/Logo';
 import { Shell } from './components/Shell';
 import { useBalances } from './hooks/useBalances';
 import { useHashView, type View } from './hooks/useHashView';
@@ -18,7 +19,13 @@ export default function App() {
   const [view, go] = useHashView();
   if (view === 'home') {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-paper" />}>
+      <Suspense
+        fallback={
+          <div className="grid min-h-screen place-items-center bg-bg">
+            <LogoLoader />
+          </div>
+        }
+      >
         <Landing onOpenApp={() => go('vault')} onTryDemo={() => go('new')} />
       </Suspense>
     );
