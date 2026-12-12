@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast';
-import { cancelSnipe, createSnipe, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
+import { cancelSnipe, createSnipe, editSnipe, type SnipeEdit, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
 import { formatRate, formatSavings, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
@@ -163,6 +163,16 @@ export function useSnipes(
     [signXdr, toast, refresh],
   );
 
+  // errors go back to the form so it can show them next to the fields
+  const edit = useCallback(
+    async (id: string, patch: SnipeEdit) => {
+      const updated = await editSnipe(id, patch);
+      upsert(updated);
+      toast({ tone: 'ok', title: 'Snipe updated', body: `Now watching ${updated.pair} for ${formatRate(updated.pair, updated.targetRate)}.` });
+    },
+    [toast],
+  );
+
   const create = useCallback(
     async (draft: SnipeDraft) => {
       const snipe = await createSnipe(owner, draft);
@@ -229,5 +239,5 @@ export function useSnipes(
     [toast, refresh],
   );
 
-  return { snipes, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
+  return { snipes, edit, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
 }

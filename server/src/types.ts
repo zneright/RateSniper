@@ -56,6 +56,7 @@ export interface Snipe {
   // optional safety nets: send anyway once this time passes, or once the rate falls to the floor
   sendBy?: string;
   floorRate?: number;
+  editedAt?: string;
   // the live rate when the snipe was made, so a payout can show what waiting was worth
   createdRate?: number;
   triggeredBy?: 'oracle' | 'demo';

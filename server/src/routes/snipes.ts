@@ -125,6 +125,44 @@ snipesRouter.post('/', async (req, res, next) => {
   }
 });
 
+// Change the target, deadline, stop-loss or recipient of a snipe that hasn't fired.
+// The amount stays: it's already deposited. The swap only succeeds while the snipe
+// is still waiting, so an edit can never land on a payout that's under way.
+snipesRouter.patch('/:id', async (req, res, next) => {
+  try {
+    const snipe = await getSnipe(req.params.id);
+    if (!snipe) return void res.status(404).json({ error: 'Snipe not found' });
+    if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    const body = (req.body ?? {}) as Body;
+    const has = (k: string) => Object.prototype.hasOwnProperty.call(body, k);
+    const parsed = parseSnipe({
+      owner: snipe.owner,
+      pair: snipe.pair,
+      amount: snipe.amount,
+      targetRate: has('targetRate') ? body.targetRate : snipe.targetRate,
+      recipient: has('recipient') ? body.recipient : snipe.recipient,
+      // null or '' clears a safety net
+      sendBy: has('sendBy') ? body.sendBy : snipe.sendBy,
+      floorRate: has('floorRate') ? body.floorRate : snipe.floorRate,
+    });
+    if (typeof parsed === 'string') return void res.status(400).json({ error: parsed });
+    const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
+      targetRate: parsed.targetRate,
+      recipient: parsed.recipient,
+      sendBy: parsed.sendBy,
+      floorRate: parsed.floorRate,
+      editedAt: new Date().toISOString(),
+    });
+    if (!updated) {
+      const now = await getSnipe(snipe.id);
+      return void res.status(409).json({ error: `Snipe is ${now?.status.toLowerCase().replace('_', ' ') ?? 'gone'}, it can't be changed now` });
+    }
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // the unsigned deposit payment, for the owner's wallet to sign
 snipesRouter.get('/:id/deposit', async (req, res, next) => {
   try {

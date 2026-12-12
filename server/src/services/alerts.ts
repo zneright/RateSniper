@@ -68,6 +68,18 @@ export function alertFor(prev: Snipe, next: Snipe): string | null {
     );
   }
 
+  if (next.status === 'WATCHING' && prev.status === 'WATCHING' && next.editedAt && next.editedAt !== prev.editedAt) {
+    const nets = [
+      next.sendBy ? `send by ${new Date(next.sendBy).toUTCString().slice(5, 22)} UTC` : null,
+      next.floorRate ? `stop-loss ${rate(next, next.floorRate)}` : null,
+    ].filter(Boolean);
+    return (
+      `<b>Snipe updated</b>\nNow watching ${next.pair} for ${rate(next, next.targetRate)} or better. ` +
+      `${usdc(next.amount)} to ${recipient(next)}.` +
+      (nets.length ? `\n${nets.join(' · ')}` : '')
+    );
+  }
+
   if (next.refund?.status === 'SUCCESS' && prev.refund?.status !== 'SUCCESS') {
     return `<b>Snipe cancelled, deposit refunded</b>\n${next.refund.amount} XLM back in your wallet` + link(next.refund.explorerUrl);
   }

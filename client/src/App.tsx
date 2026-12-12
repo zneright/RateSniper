@@ -60,7 +60,7 @@ function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => 
   );
   // no wallet yet: snipes go under a shared guest owner so the demo still works
   const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signXdr : undefined, gate);
-  const { snipes, create, simulate, cancel, fund, pending } = snipeState;
+  const { snipes, create, simulate, cancel, fund, edit, pending } = snipeState;
 
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
 
@@ -112,6 +112,7 @@ function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => 
             loading={snipeState.loading}
             error={snipeState.error}
             onRetry={snipeState.retry}
+            onEdit={edit}
             pending={pending}
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}

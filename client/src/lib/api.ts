@@ -97,3 +97,6 @@ export const authChallenge = (account: string) =>
   api<{ transaction: string; networkPassphrase: string }>('/api/auth/challenge', { method: 'POST', body: JSON.stringify({ account }) });
 export const authToken = (transaction: string) =>
   api<{ token: string; account: string; expiresAt: string }>('/api/auth/token', { method: 'POST', body: JSON.stringify({ transaction }) });
+
+export type SnipeEdit = Partial<Pick<Snipe, 'targetRate' | 'recipient'>> & { sendBy?: string | null; floorRate?: number | null };
+export const editSnipe = (id: string, patch: SnipeEdit) => api<Snipe>(`/api/snipes/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });

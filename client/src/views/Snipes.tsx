@@ -3,6 +3,8 @@ import { Icon } from '../components/Icon';
 import { LogoLoader } from '../components/Logo';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
 import { PageTitle } from './Vault';
+import { EditSnipe } from '../components/EditSnipe';
+import type { SnipeEdit } from '../lib/api';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { reachOf, reachShort } from '../lib/reach';
 import type { PricePoint } from '../lib/types';
@@ -41,6 +43,7 @@ export function Snipes({
   onFund,
   onNewSnipe,
   onRetry,
+  onEdit,
 }: {
   snipes: Snipe[];
   rates: RateMap;
@@ -53,6 +56,7 @@ export function Snipes({
   onFund: (id: string) => Promise<void>;
   onNewSnipe: () => void;
   onRetry?: () => void;
+  onEdit: (id: string, patch: SnipeEdit) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [demo, setDemo] = useState<DemoResult | null>(null);
@@ -67,6 +71,8 @@ export function Snipes({
   const php = useRateHistory('USD/PHP', '7d');
   const tryHist = useRateHistory('USD/TRY', '7d');
   const week: Record<string, PricePoint[]> = { 'USD/PHP': php.points, 'USD/TRY': tryHist.points };
+
+  const [editing, setEditing] = useState<string | null>(null);
 
   const simulate = async (id: string) => {
     setDemo(null);
@@ -213,7 +219,10 @@ export function Snipes({
                       <span className="text-muted">{s.pair}</span>
                       <span className="num font-medium">≥ {formatRate(s.pair, s.targetRate)}</span>
                       <SafetyNets snipe={s} />
-                      <span className="num ml-auto text-[12px] text-faint">{formatDateTime(s.createdAt)}</span>
+                      <span className="num ml-auto text-[12px] text-faint">
+                        {formatDateTime(s.createdAt)}
+                        {s.editedAt && ' · edited'}
+                      </span>
                     </div>
 
                     {s.status === 'WATCHING' && <Progress snipe={s} rate={rates[s.pair]?.value} week={week[s.pair]} />}
@@ -235,12 +244,25 @@ export function Snipes({
                               Simulate
                             </Button>
                           )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={pending !== null}
+                            aria-expanded={editing === s.id}
+                            onClick={() => setEditing(editing === s.id ? null : s.id)}
+                          >
+                            Edit
+                          </Button>
                           <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => onCancel(s.id)}>
                             Cancel
                           </Button>
                         </div>
                       )}
                     </div>
+
+                    {editing === s.id && (s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING') && (
+                      <EditSnipe snipe={s} rate={rates[s.pair]?.value} onSave={(patch) => onEdit(s.id, patch)} onClose={() => setEditing(null)} />
+                    )}
                   </div>
                 </div>
               </li>

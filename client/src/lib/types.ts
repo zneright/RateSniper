@@ -44,6 +44,7 @@ export interface Snipe {
   idempotencyKey: string;
   sendBy?: string;
   floorRate?: number;
+  editedAt?: string;
   createdRate?: number;
   triggeredBy?: 'oracle' | 'demo';
   triggerReason?: 'target' | 'deadline' | 'stop-loss';
