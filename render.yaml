@@ -1,3 +1,8 @@
+databases:
+  # free databases expire 30 days after they are created
+  - name: ratesniper-db
+    plan: free
+
 services:
   - type: web
     name: ratesniper-api
@@ -12,9 +17,14 @@ services:
         value: "22"
       - key: CLIENT_ORIGIN
         sync: false
+      # snipes, receipts and Telegram links; without it they reset on every restart
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ratesniper-db
+          property: connectionString
       - key: PAYOUT_PROVIDER
         value: auto
-      # free instances have no disk, so pin the treasury here or a new one is made on every deploy
+      # pin the treasury here or a new one is made on every deploy
       - key: TREASURY_SECRET
         sync: false
       - key: SETTLEMENT_ADDRESS
@@ -37,9 +47,3 @@ services:
         value: STELLAR_TESTNET
       - key: FYSTACK_ASSET_ID
         value: c3f7a0b2-4d8e-4f26-8b3c-9e5d2f7a1b66
-    # on a paid plan, keep snipes across deploys:
-    # disk:
-    #   name: data
-    #   mountPath: /var/data
-    #   sizeGB: 1
-    # and add DATA_DIR=/var/data

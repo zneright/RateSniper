@@ -1,11 +1,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import { ensureDb, transaction, usingDb } from './db.js';
 import type { Snipe } from './types.js';
 
 const file = config.snipesFile;
 
-// The worker and the API both write to the same file, so every write goes
+// File mode (local dev): the worker and the API both write to the same file, so every write goes
 // through this chain to avoid two read-modify-write cycles interleaving.
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -34,6 +35,7 @@ async function save(snipes: Snipe[]): Promise<void> {
 }
 
 export async function ensureStore(): Promise<void> {
+  if (usingDb) return ensureDb();
   await serialize(async () => {
     try {
       await fs.access(file);
@@ -62,15 +64,22 @@ function emit(prev: Snipe, next: Snipe) {
 }
 
 export function listSnipes(): Promise<Snipe[]> {
-  return serialize(load);
+  if (!usingDb) return serialize(load);
+  return transaction(async (c) => (await c.query('select data from snipes order by seq')).rows.map((r) => r.data as Snipe));
 }
 
 export async function getSnipe(id: string): Promise<Snipe | undefined> {
-  const all = await listSnipes();
-  return all.find((s) => s.id === id);
+  if (!usingDb) return (await listSnipes()).find((s) => s.id === id);
+  return transaction(async (c) => (await c.query('select data from snipes where id = $1', [id])).rows[0]?.data as Snipe | undefined);
 }
 
 export function insertSnipe(snipe: Snipe): Promise<Snipe> {
+  if (usingDb) {
+    return transaction(async (c) => {
+      await c.query('insert into snipes (id, data) values ($1, $2)', [snipe.id, JSON.stringify(snipe)]);
+      return snipe;
+    });
+  }
   return serialize(async () => {
     const all = await load();
     all.push(snipe);
@@ -79,56 +88,69 @@ export function insertSnipe(snipe: Snipe): Promise<Snipe> {
   });
 }
 
-export function updateSnipe(
-  id: string,
-  patch: Partial<Omit<Snipe, 'id'>>,
-): Promise<Snipe | undefined> {
-  return serialize(async () => {
-    const all = await load();
-    const idx = all.findIndex((s) => s.id === id);
-    if (idx === -1) return undefined;
-    const prev = all[idx];
-    all[idx] = { ...prev, ...patch };
-    await save(all);
-    emit(prev, all[idx]);
-    return all[idx];
-  });
+type Patch = Partial<Omit<Snipe, 'id'>>;
+
+// One snipe, changed only if `allowed` says so. In Postgres the row is locked while
+// we look, so this holds even with two servers running during a deploy.
+async function change(id: string, allowed: (s: Snipe) => boolean, patch: Patch): Promise<Snipe | undefined> {
+  const done = usingDb
+    ? await transaction(async (c) => {
+        const prev = (await c.query('select data from snipes where id = $1 for update', [id])).rows[0]?.data as Snipe | undefined;
+        if (!prev || !allowed(prev)) return undefined;
+        const next = { ...prev, ...patch };
+        await c.query('update snipes set data = $2 where id = $1', [id, JSON.stringify(next)]);
+        return { prev, next };
+      })
+    : await serialize(async () => {
+        const all = await load();
+        const idx = all.findIndex((s) => s.id === id);
+        if (idx === -1 || !allowed(all[idx])) return undefined;
+        const prev = all[idx];
+        const next = (all[idx] = { ...prev, ...patch });
+        await save(all);
+        return { prev, next };
+      });
+  if (!done) return undefined;
+  emit(done.prev, done.next);
+  return done.next;
+}
+
+export function updateSnipe(id: string, patch: Patch): Promise<Snipe | undefined> {
+  return change(id, () => true, patch);
 }
 
 // Compare-and-set on status. Returns undefined if the snipe isn't in `from`,
 // which is how the worker and the demo button avoid executing the same snipe twice.
-export function transitionSnipe(
-  id: string,
-  from: Snipe['status'] | Snipe['status'][],
-  patch: Partial<Omit<Snipe, 'id'>>,
-): Promise<Snipe | undefined> {
+export function transitionSnipe(id: string, from: Snipe['status'] | Snipe['status'][], patch: Patch): Promise<Snipe | undefined> {
   const allowed = Array.isArray(from) ? from : [from];
-  return serialize(async () => {
-    const all = await load();
-    const idx = all.findIndex((s) => s.id === id);
-    if (idx === -1 || !allowed.includes(all[idx].status)) return undefined;
-    const prev = all[idx];
-    all[idx] = { ...prev, ...patch };
-    await save(all);
-    emit(prev, all[idx]);
-    return all[idx];
-  });
+  return change(id, (s) => allowed.includes(s.status), patch);
 }
 
 // Starts a plan's next month in one write: the child snipe is added and the
 // plan's month counter moves on together, or neither happens. A second caller
 // that read the same counter (worker vs. the demo button) gets undefined.
-export function claimPlanMonth(planId: string, expectedCycle: number, child: Snipe, planPatch: Partial<Omit<Snipe, 'id'>>) {
-  return serialize(async () => {
-    const all = await load();
-    const idx = all.findIndex((s) => s.id === planId);
-    const plan = all[idx];
-    if (!plan || plan.status !== 'WATCHING' || plan.plan?.cycle !== expectedCycle) return undefined;
-    if (all.some((s) => s.id === child.id)) return undefined;
-    all[idx] = { ...plan, ...planPatch };
-    all.push(child);
-    await save(all);
-    emit(plan, all[idx]);
-    return child;
-  });
+export async function claimPlanMonth(planId: string, expectedCycle: number, child: Snipe, planPatch: Patch): Promise<Snipe | undefined> {
+  const ready = (p: Snipe | undefined): p is Snipe => p?.status === 'WATCHING' && p.plan?.cycle === expectedCycle;
+  const done = usingDb
+    ? await transaction(async (c) => {
+        const prev = (await c.query('select data from snipes where id = $1 for update', [planId])).rows[0]?.data as Snipe | undefined;
+        if (!ready(prev)) return undefined;
+        const next = { ...prev, ...planPatch };
+        await c.query('insert into snipes (id, data) values ($1, $2)', [child.id, JSON.stringify(child)]);
+        await c.query('update snipes set data = $2 where id = $1', [planId, JSON.stringify(next)]);
+        return { prev, next };
+      })
+    : await serialize(async () => {
+        const all = await load();
+        const idx = all.findIndex((s) => s.id === planId);
+        const prev = all[idx];
+        if (!ready(prev) || all.some((s) => s.id === child.id)) return undefined;
+        const next = (all[idx] = { ...prev, ...planPatch });
+        all.push(child);
+        await save(all);
+        return { prev, next };
+      });
+  if (!done) return undefined;
+  emit(done.prev, done.next);
+  return child;
 }

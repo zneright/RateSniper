@@ -89,6 +89,8 @@ export interface Snipe {
   executedRate?: number;
   // hash of a signed-but-unconfirmed Stellar tx, so a crash mid-submit can be reconciled
   pendingTxHash?: string;
+  // XLM a payout was priced at, saved before sending so a retry asks for the same amount
+  quotedXlm?: string;
   payout?: PayoutReceipt;
   error?: string;
   // missing on guest snipes: those are an unfunded demo

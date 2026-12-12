@@ -8,6 +8,8 @@ const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx
 export interface PayoutHooks {
   // called with the tx hash right before broadcast (treasury rail only)
   onSigned?: (hash: string) => Promise<void>;
+  // called with the XLM amount before asking Fystack to send it
+  onQuoted?: (xlm: string) => Promise<void>;
 }
 
 // One outgoing transfer from the vault, whatever it's for.
@@ -19,6 +21,8 @@ interface Transfer {
   memo: string;
   idempotencyKey: string;
   pendingTxHash?: string;
+  // the amount an earlier, interrupted attempt already asked Fystack for
+  quotedXlm?: string;
   note?: string;
 }
 
@@ -66,6 +70,15 @@ const FYSTACK_FAILED = new Set(['FAILED', 'CANCELLED', 'DENIED_BY_POLICY']);
 
 // Fystack said no for good (failed, cancelled, denied). Anything else is worth retrying.
 export class PayoutRejectedError extends Error {}
+
+// True when nobody told us no: a network error, a timeout, a 5xx. The transfer may
+// still have gone through, so it has to be asked about again, not written off.
+export function outcomeUnknown(err: unknown) {
+  if (err instanceof PayoutRejectedError) return false;
+  const e = err as { statusCode?: number; status?: number; response?: { status?: number } };
+  const status = e.statusCode ?? e.status ?? e.response?.status;
+  return typeof status !== 'number' || status >= 500 || status === 429;
+}
 
 // Fystack signs path + timestamp (seconds) and rejects a repeat as a replay, so
 // two identical calls in one second fail. A second later the signature is fresh.
@@ -117,7 +130,7 @@ export function fystackVaultAddress(): Promise<string> {
   return fystackAddress;
 }
 
-async function fystackSend(t: Transfer): Promise<PayoutReceipt> {
+async function fystackSend(t: Transfer, hooks: PayoutHooks): Promise<PayoutReceipt> {
   // Fystack production only has STELLAR_MAINNET. This app moves test funds only.
   if (config.fystack.environment !== 'sandbox' || /MAINNET/i.test(config.fystack.network)) {
     throw new Error('Fystack is set to a mainnet network; RateSniper only pays out on Stellar testnet');
@@ -129,8 +142,11 @@ async function fystackSend(t: Transfer): Promise<PayoutReceipt> {
   // XLM equivalent at the Reflector price, or the exact XLM the user deposited.
   const paysXlm = asset.toUpperCase() === 'XLM';
   if (t.fixedXlm && !paysXlm) throw new Error('This snipe was funded in XLM; set FYSTACK_ASSET=XLM to pay it out');
-  const xlmUsd = paysXlm && !t.fixedXlm ? (await getRate('XLM/USD')).value : undefined;
-  const amount = t.fixedXlm ?? (xlmUsd ? (t.usdc / xlmUsd).toFixed(7) : t.usdc.toFixed(2));
+  const xlmUsd = paysXlm && !t.fixedXlm && !t.quotedXlm ? (await getRate('XLM/USD')).value : undefined;
+  const amount = t.fixedXlm ?? t.quotedXlm ?? (xlmUsd ? (t.usdc / xlmUsd).toFixed(7) : t.usdc.toFixed(2));
+
+  // Fystack refuses a reused key if the amount changed, so a live-priced one is saved first
+  if (xlmUsd) await hooks.onQuoted?.(amount);
 
   // same key on every retry, so Fystack replays the first withdrawal instead of sending twice
   const res = await retryOnReplay(() =>
@@ -151,7 +167,7 @@ async function fystackSend(t: Transfer): Promise<PayoutReceipt> {
     w = await retryOnReplay(() => sdk.getWithdrawalStatus(walletId, id));
   }
 
-  if (FYSTACK_FAILED.has(w.status)) throw new Error(`Fystack withdrawal ${w.status}: ${w.error_reason ?? 'no reason given'}`);
+  if (FYSTACK_FAILED.has(w.status)) throw new PayoutRejectedError(`Fystack withdrawal ${w.status}: ${w.error_reason ?? 'no reason given'}`);
 
   const hash = fystackTxHash(w);
   return {
@@ -173,11 +189,6 @@ async function fystackSend(t: Transfer): Promise<PayoutReceipt> {
 // ---- testnet treasury ----
 
 async function treasurySend(t: Transfer, hooks: PayoutHooks): Promise<PayoutReceipt> {
-  // crash recovery: we signed this one before, see if it landed
-  if (t.pendingTxHash && (await txSucceeded(t.pendingTxHash)) === true) {
-    return treasuryReceipt(t, t.pendingTxHash, t.fixedXlm ?? '—', 'XLM', 'Recovered after restart');
-  }
-
   const xlm = t.fixedXlm ? undefined : await getRate('XLM/USD');
   const result = await sendPayment({
     destination: t.destination,
@@ -217,13 +228,20 @@ function treasuryReceipt(t: Transfer, hash: string, amount: string, asset: strin
 }
 
 async function send(t: Transfer, rail: PayoutProviderName, hooks: PayoutHooks): Promise<PayoutReceipt> {
+  // crash recovery: the treasury signed this one before, so see if it landed. This comes
+  // before either rail, because the treasury may have been standing in for Fystack.
+  if (t.pendingTxHash && (await txSucceeded(t.pendingTxHash)) === true) {
+    return treasuryReceipt(t, t.pendingTxHash, t.fixedXlm ?? '—', 'XLM', 'Recovered after restart');
+  }
   if (rail === 'stellar-testnet') return treasurySend(t, hooks);
 
   try {
-    return await fystackSend(t);
+    return await fystackSend(t, hooks);
   } catch (err) {
     // a deposit sitting in Fystack can only come back out of Fystack
     if (config.payout.provider === 'fystack' || t.fixedXlm) throw err;
+    // an interrupted attempt may already have gone out; the treasury would pay it again
+    if (t.quotedXlm && !t.pendingTxHash) throw err;
     // auto mode: keep the demo alive, but say what happened
     console.warn('[payout] fystack failed, using testnet treasury:', describe(err));
     const receipt = await treasurySend(t, hooks);
@@ -243,6 +261,7 @@ export async function executePayout(snipe: Snipe, hooks: PayoutHooks = {}): Prom
       memo: memoFor(snipe),
       idempotencyKey: snipe.idempotencyKey,
       pendingTxHash: snipe.pendingTxHash,
+      quotedXlm: snipe.quotedXlm,
       note: joinNotes(funded && 'Paid from your deposit', bankNote(snipe)),
     },
     funded?.rail ?? activeProvider(),

@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { config } from '../config.js';
+import { readDoc, updateDoc } from '../db.js';
 import { asLang, tl, type Lang } from '../i18n.js';
 
 const { botToken, apiBase, linksFile } = config.telegram;
@@ -20,28 +19,13 @@ interface State {
   offset: number;
 }
 
-let state: State = { links: {}, codes: {}, offset: 0 };
-let loaded = false;
+const EMPTY: State = { links: {}, codes: {}, offset: 0 };
 let botUsername: string | null = null;
 
 export const telegramEnabled = () => Boolean(botToken);
 
-async function load() {
-  if (loaded) return;
-  try {
-    state = { ...state, ...JSON.parse(await fs.readFile(linksFile, 'utf8')) };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('[telegram] could not read links:', (err as Error).message);
-  }
-  loaded = true;
-}
-
-async function persist() {
-  await fs.mkdir(path.dirname(linksFile), { recursive: true });
-  const tmp = `${linksFile}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(state, null, 2));
-  await fs.rename(tmp, linksFile);
-}
+const read = async () => (await readDoc<State>('telegram', linksFile)) ?? EMPTY;
+const edit = <R>(change: (s: State) => R) => updateDoc('telegram', linksFile, EMPTY, change);
 
 async function call<T>(method: string, body: Record<string, unknown>, timeoutMs = 10_000): Promise<T> {
   const res = await fetch(`${apiBase}/bot${botToken}/${method}`, {
@@ -60,37 +44,35 @@ export async function sendMessage(chatId: number, html: string) {
 }
 
 export async function linkStatus(owner: string) {
-  await load();
-  const link = state.links[owner];
+  const link = (await read()).links[owner];
   return { enabled: telegramEnabled(), bot: botUsername, linked: Boolean(link), name: link?.name, linkedAt: link?.linkedAt };
 }
 
 // A one-time code the user carries into the bot via its /start deep link.
 export async function createLinkCode(owner: string, lang?: unknown) {
-  await load();
   const now = Date.now();
-  for (const [c, v] of Object.entries(state.codes)) if (v.expires < now || v.owner === owner) delete state.codes[c];
   const code = randomBytes(9).toString('base64url');
-  state.codes[code] = { owner, expires: now + CODE_TTL_MS, lang: asLang(lang) };
-  await persist();
+  await edit((s) => {
+    for (const [c, v] of Object.entries(s.codes)) if (v.expires < now || v.owner === owner) delete s.codes[c];
+    s.codes[code] = { owner, expires: now + CODE_TTL_MS, lang: asLang(lang) };
+  });
   return { code, url: botUsername ? `https://t.me/${botUsername}?start=${code}` : null, expiresInMin: CODE_TTL_MS / 60_000 };
 }
 
 export async function unlink(owner: string) {
-  await load();
-  if (!state.links[owner]) return false;
-  delete state.links[owner];
-  await persist();
-  return true;
+  return edit((s) => {
+    const had = Boolean(s.links[owner]);
+    delete s.links[owner];
+    return had;
+  });
 }
 
 // message: the text, or a builder that gets the language this wallet linked with
 export async function notifyOwner(owner: string, message: string | ((lang: Lang) => string)) {
   if (!telegramEnabled()) return false;
-  await load();
-  const link = state.links[owner];
-  if (!link) return false;
   try {
+    const link = (await read()).links[owner];
+    if (!link) return false;
     await sendMessage(link.chatId, typeof message === 'string' ? message : message(link.lang ?? 'en'));
     return true;
   } catch (err) {
@@ -114,20 +96,23 @@ async function handle(update: Update) {
   const chatId = msg.chat.id;
 
   if (cmd === '/start' && arg) {
-    const entry = state.codes[arg];
-    delete state.codes[arg];
-    if (!entry || entry.expires < Date.now()) {
-      await persist();
+    // take the code and make the link in one save, so a code works exactly once
+    const entry = await edit((s) => {
+      const found = s.codes[arg];
+      delete s.codes[arg];
+      if (!found || found.expires < Date.now()) return null;
+      s.links[found.owner] = {
+        chatId,
+        name: msg.from?.username ? `@${msg.from.username}` : msg.from?.first_name,
+        linkedAt: new Date().toISOString(),
+        lang: found.lang ?? 'en',
+      };
+      return found;
+    });
+    if (!entry) {
       await sendMessage(chatId, 'That link has expired. Press <b>Connect Telegram</b> in RateSniper again to get a new one.');
       return;
     }
-    state.links[entry.owner] = {
-      chatId,
-      name: msg.from?.username ? `@${msg.from.username}` : msg.from?.first_name,
-      linkedAt: new Date().toISOString(),
-      lang: entry.lang ?? 'en',
-    };
-    await persist();
     await sendMessage(
       chatId,
       tl(entry.lang ?? 'en', "Connected to wallet {wallet}. You'll get a message here when a snipe fires, is refunded or fails.\n\nSend /stop to turn alerts off.", { wallet: `<code>${short(entry.owner)}</code>` }),
@@ -136,9 +121,11 @@ async function handle(update: Update) {
   }
 
   if (cmd === '/stop') {
-    const owners = Object.entries(state.links).filter(([, l]) => l.chatId === chatId).map(([o]) => o);
-    for (const o of owners) delete state.links[o];
-    await persist();
+    const owners = await edit((s) => {
+      const mine = Object.entries(s.links).filter(([, l]) => l.chatId === chatId).map(([o]) => o);
+      for (const o of mine) delete s.links[o];
+      return mine;
+    });
     await sendMessage(chatId, owners.length ? 'Alerts are off. Connect again from RateSniper any time.' : 'No wallet is connected to this chat.');
     return;
   }
@@ -153,25 +140,38 @@ export async function startTelegram() {
     console.log('[telegram] off (no TELEGRAM_BOT_TOKEN)');
     return;
   }
-  await load();
-  try {
-    const me = await call<{ username: string }>('getMe', {});
-    botUsername = me.username;
-    await call('deleteWebhook', {});
-    console.log(`[telegram] polling as @${botUsername}`);
-  } catch (err) {
-    console.warn('[telegram] bot token rejected, alerts are off:', (err as Error).message);
-    return;
+  let offset = 0;
+  for (;;) {
+    try {
+      offset = (await read()).offset;
+      const me = await call<{ username: string }>('getMe', {});
+      await call('deleteWebhook', {});
+      botUsername = me.username;
+      console.log(`[telegram] polling as @${botUsername}`);
+      break;
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (/unauthorized|not found/i.test(msg)) {
+        console.warn('[telegram] bot token rejected, alerts are off:', msg);
+        return;
+      }
+      console.warn('[telegram] could not start, trying again:', msg);
+      await new Promise((r) => setTimeout(r, 10_000));
+    }
   }
 
   for (;;) {
     try {
-      const updates = await call<Update[]>('getUpdates', { offset: state.offset, timeout: 25, allowed_updates: ['message'] }, 35_000);
+      const updates = await call<Update[]>('getUpdates', { offset, timeout: 25, allowed_updates: ['message'] }, 35_000);
       for (const u of updates) {
-        state.offset = u.update_id + 1;
+        offset = u.update_id + 1;
         await handle(u).catch((err) => console.warn('[telegram] update failed:', err.message));
       }
-      if (updates.length) await persist();
+      if (updates.length) {
+        await edit((s) => {
+          s.offset = offset;
+        });
+      }
     } catch (err) {
       const msg = (err as Error).message;
       if (/terminated by other getUpdates/i.test(msg)) console.warn('[telegram] another server is polling this bot');

@@ -1,10 +1,10 @@
 import cron from 'node-cron';
 import { config } from './config.js';
 import { confirmed } from './services/deposit.js';
-import { executeSnipe, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
+import { executeSnipe, isAbandoned, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
-import { runPlans } from './services/plans.js';
+import { finishCancelledPlans, runPlans } from './services/plans.js';
 import { txSucceeded } from './services/treasury.js';
 import { listSnipes, transitionSnipe, updateSnipe } from './store.js';
 import type { Snipe, TriggerReason } from './types.js';
@@ -50,23 +50,38 @@ async function checkSnipes() {
   }
 }
 
+// true: landed, false: failed or not on the network, null: Horizon didn't answer
+const depositLanded = (hash: string) => txSucceeded(hash).then((ok) => ok === true, () => null);
+
 // A deposit we submitted but never saw confirm (timeout, restart) may still have
 // landed. Unsigned ones are dropped once the deposit window passes.
 async function reconcileDeposits() {
-  const waiting = (await listSnipes()).filter((s) => s.status === 'AWAITING_DEPOSIT' && s.deposit);
+  const all = await listSnipes();
   const windowMs = config.payout.depositWindowMin * 60_000;
-  for (const s of waiting) {
+  for (const s of all.filter((s) => s.status === 'AWAITING_DEPOSIT' && s.deposit)) {
     const hash = s.deposit!.pendingHash;
-    const landed = hash ? await txSucceeded(hash).catch(() => null) : null;
-    if (landed === true) {
-      await transitionSnipe(s.id, 'AWAITING_DEPOSIT', { status: 'WATCHING', deposit: confirmed(s.deposit!, hash!) });
+    const landed = hash ? await depositLanded(hash) : false;
+    if (landed) {
+      await transitionSnipe(s.id, 'AWAITING_DEPOSIT', { status: 'WATCHING', deposit: confirmed(s.deposit!, hash!), error: undefined });
       console.log(`[deposit] ${s.id} confirmed late (${hash})`);
-    } else if (Date.now() - Date.parse(s.createdAt) > windowMs) {
+    } else if (landed === false && Date.now() - Date.parse(s.createdAt) > windowMs) {
       await transitionSnipe(s.id, 'AWAITING_DEPOSIT', {
         status: 'CANCELLED',
         cancelledAt: new Date().toISOString(),
+        refundKey: crypto.randomUUID(),
+        refundXlm: s.kind === 'plan' ? s.deposit!.amount : undefined,
         error: 'No deposit arrived, so this snipe was dropped',
       });
+    }
+  }
+
+  // Cancelled while its deposit was still on the way: if it landed, it has to go back.
+  // A signed deposit is only valid for 3 minutes, so after 10 a missing one never will.
+  for (const s of all.filter((s) => s.status === 'CANCELLED' && s.deposit?.pendingHash && !s.deposit.txHash)) {
+    const landed = await depositLanded(s.deposit!.pendingHash!);
+    if (landed) await updateSnipe(s.id, { deposit: confirmed(s.deposit!, s.deposit!.pendingHash!), error: undefined });
+    else if (landed === false && Date.now() - Date.parse(s.cancelledAt ?? s.createdAt) > 10 * 60_000) {
+      await updateSnipe(s.id, { deposit: { ...s.deposit!, pendingHash: undefined } });
     }
   }
 }
@@ -75,7 +90,7 @@ async function reconcileDeposits() {
 async function retryRefunds() {
   // a plan cancelled after every month started has nothing left to give back
   const owed = (await listSnipes()).filter(
-    (s) => s.status === 'CANCELLED' && s.deposit?.txHash && !s.refund && (s.kind !== 'plan' || s.refundXlm),
+    (s) => s.status === 'CANCELLED' && s.deposit?.txHash && !s.refund && isAbandoned(s.id, s.cancelledAt) && (s.kind !== 'plan' || s.refundXlm),
   );
   for (const s of owed) await refundSnipe(s);
 }
@@ -117,10 +132,17 @@ async function settleRefunds() {
   }
 }
 
+let ticking = false;
+
 export async function tick() {
+  // the check at startup can still be running when the first scheduled one is due
+  if (ticking) return;
+  ticking = true;
   const started = Date.now();
   try {
+    await resumeStuckSnipes();
     await reconcileDeposits();
+    await finishCancelledPlans();
     await checkSnipes();
     await runPlans();
     await settlePending();
@@ -131,6 +153,7 @@ export async function tick() {
     workerState.lastError = (err as Error).message;
     console.error('[worker] tick failed:', err);
   } finally {
+    ticking = false;
     workerState.ticks++;
     workerState.lastTickAt = new Date().toISOString();
     workerState.lastTickMs = Date.now() - started;
@@ -142,7 +165,6 @@ export async function startWorker() {
     console.log('[worker] disabled (WORKER_ENABLED=false)');
     return;
   }
-  await resumeStuckSnipes();
   cron.schedule(config.worker.cron, tick, { name: 'snipe-worker', noOverlap: true });
   console.log(`[worker] watching snipes on "${config.worker.cron}"`);
   void tick();

@@ -1,6 +1,5 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { config } from '../config.js';
+import { readDoc, updateDoc } from '../db.js';
 import { PAIRS, type Pair } from '../types.js';
 import { onFreshRate, readPriceAt, readRecentPrices, type PricePoint } from './reflector.js';
 
@@ -15,24 +14,28 @@ const series = new Map<Pair, Series>(PAIRS.map((p) => [p, new Map()]));
 const file = config.reflector.historyFile;
 let saveTimer: NodeJS.Timeout | null = null;
 
-function add(pair: Pair, points: PricePoint[]) {
+// true if any of the points is a round we didn't have yet
+function add(pair: Pair, points: PricePoint[]): boolean {
   const s = series.get(pair)!;
+  let fresh = false;
   const cutoff = Math.floor(Date.now() / 1000) - KEEP_SEC;
-  for (const p of points) if (p.t >= cutoff && p.v > 0) s.set(p.t, p.v);
+  for (const p of points) {
+    if (p.t < cutoff || !(p.v > 0)) continue;
+    fresh ||= !s.has(p.t);
+    s.set(p.t, p.v);
+  }
   for (const t of s.keys()) if (t < cutoff) s.delete(t);
+  return fresh;
 }
 
 function scheduleSave() {
   if (saveTimer) return;
   saveTimer = setTimeout(async () => {
     saveTimer = null;
-    const out: Record<string, [number, number][]> = {};
-    for (const [pair, s] of series) out[pair] = [...s].sort((a, b) => a[0] - b[0]);
     try {
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      const tmp = `${file}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify(out));
-      await fs.rename(tmp, file);
+      await updateDoc<Record<string, [number, number][]>, void>('history', file, {}, (doc) => {
+        for (const [pair, s] of series) doc[pair] = [...s].sort((a, b) => a[0] - b[0]);
+      });
     } catch (err) {
       console.warn('[history] could not save:', (err as Error).message);
     }
@@ -41,20 +44,25 @@ function scheduleSave() {
 
 async function load() {
   try {
-    const raw = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, [number, number][]>;
-    for (const pair of PAIRS) add(pair, (raw[pair] ?? []).map(([t, v]) => ({ t, v })));
-  } catch {
-    // first run
+    const raw = await readDoc<Record<string, [number, number][]>>('history', file);
+    for (const pair of PAIRS) add(pair, (raw?.[pair] ?? []).map(([t, v]) => ({ t, v })));
+  } catch (err) {
+    console.warn('[history] could not load:', (err as Error).message);
   }
 }
 
-const ready = load();
+// the first caller loads it; by then the store is ready
+let loading: Promise<void> | null = null;
+const ready = () => (loading ??= load());
 
 // every fresh oracle read becomes a point; repeated reads of one round just overwrite it
 onFreshRate((rate) => {
   if (!rate.oracleTime) return;
-  add(rate.pair, [{ t: Math.floor(Date.parse(rate.oracleTime) / 1000), v: rate.value }]);
-  scheduleSave();
+  const point = { t: Math.floor(Date.parse(rate.oracleTime) / 1000), v: rate.value };
+  // load first, or an early save would overwrite the stored week with one point
+  void ready().then(() => {
+    if (add(rate.pair, [point])) scheduleSave();
+  });
 });
 
 async function backfillPair(pair: Pair) {
@@ -80,7 +88,7 @@ async function backfillPair(pair: Pair) {
 // Reflector keeps about a day of rounds. Pull what we don't have so the chart
 // isn't empty after a fresh deploy. Runs in the background, a pair at a time.
 export async function backfillHistory() {
-  await ready;
+  await ready();
   for (const pair of PAIRS) {
     try {
       const before = series.get(pair)!.size;
@@ -99,7 +107,7 @@ export type Range = keyof typeof RANGES;
 
 // at most ~maxPoints, keeping each bucket's last value so the line ends on the real latest price
 export async function getHistory(pair: Pair, range: Range, maxPoints = 240): Promise<PricePoint[]> {
-  await ready;
+  await ready();
   const from = Math.floor(Date.now() / 1000) - RANGES[range];
   const points = [...series.get(pair)!]
     .filter(([t]) => t >= from)

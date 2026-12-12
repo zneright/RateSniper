@@ -78,7 +78,12 @@ async function writeFile(data: TreasuryFile) {
 async function init() {
   const saved = await readFile();
   const treasury = Keypair.fromSecret(payout.treasurySecret || saved.secret || Keypair.random().secret());
-  const settlementKp = Keypair.fromSecret(saved.settlementSecret || Keypair.random().secret());
+  // with only the treasury pinned (no disk), derive it, or each restart would settle to a new account
+  const settlementKp = saved.settlementSecret
+    ? Keypair.fromSecret(saved.settlementSecret)
+    : payout.treasurySecret
+      ? Keypair.fromRawEd25519Seed(createHash('sha256').update(`settlement:${payout.treasurySecret}`).digest())
+      : Keypair.random();
 
   if (!payout.treasurySecret) {
     await writeFile({ secret: treasury.secret(), settlementSecret: settlementKp.secret() });

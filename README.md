@@ -79,7 +79,7 @@ Waiting for USD/PHP to move is no fun in a five-minute review. You can try it wi
                                           │   Fystack MPC wallet (sandbox)    │
                                           │   fallback: testnet treasury      │
                                           │                                   │
-                                          │ data/*.json  (snipes, cache)      │
+                                          │ Postgres  (JSON files locally)    │
                                           └───────────────────────────────────┘
                                                 │                 │
                                     Soroban RPC │                 │ Fystack API
@@ -96,7 +96,7 @@ Waiting for USD/PHP to move is no fun in a five-minute review. You can try it wi
 | **Reflector** (SEP-40) | The price source. The server calls `lastprice` through Soroban RPC `simulateTransaction`, so reading costs nothing and needs no funded account. The chart history comes from `prices` and `price(asset, timestamp)`, which backfill the last day on startup. |
 | **Fystack** | The payout wallet. An MPC wallet in the Fystack sandbox sends each payout with a per-snipe idempotency key. A policy rule auto-approves small testnet payouts, so nobody has to click Approve. |
 
-Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is a JSON file. It's small and easy to inspect, which is all a hackathon needs.
+Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is Postgres when `DATABASE_URL` is set, and plain JSON files in `server/data/` when it isn't, so you can run it locally without a database.
 
 ### Things I spent time on
 
@@ -174,9 +174,12 @@ With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If 
 - Root directory `server`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`.
 - `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://ratesniper.vercel.app`. Comma-separate it if you also want localhost.
 - `TREASURY_SECRET` = the `secret` from your local `server/data/treasury.json`. Free instances have no disk; without this, a new treasury is generated on every deploy.
+- `DATABASE_URL` = the **internal** URL of a Render Postgres database in the same region. The Blueprint creates one for you.
 - The Fystack variables from your local `.env`.
 
-On the free plan, snipes reset when the service redeploys, and the service sleeps when idle, which pauses the worker. For anything longer than a demo, use a paid instance with a disk mounted at `/var/data` and set `DATA_DIR=/var/data`. Railway works the same way: root `server`, same commands, a volume for `DATA_DIR`.
+Snipes, receipts, Telegram links and price history live in Postgres, so they survive restarts and deploys. If the server stops halfway through a deposit, payout or refund, it finishes the job when it comes back. `/api/health` shows which storage is in use.
+
+Two limits of the free plan: a free database expires 30 days after you create it, and the service sleeps after 15 idle minutes, which pauses the worker. Without `DATABASE_URL`, everything resets on each restart.
 
 ### Client on Vercel
 

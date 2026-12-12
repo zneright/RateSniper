@@ -100,6 +100,22 @@ export async function runPlans() {
   }
 }
 
+// A crash can land between cancelling a plan and cancelling its running month.
+export async function finishCancelledPlans() {
+  const all = await listSnipes();
+  const cancelled = new Set(all.filter((s) => s.kind === 'plan' && s.status === 'CANCELLED').map((s) => s.id));
+  for (const s of all) {
+    if (s.planId && cancelled.has(s.planId) && s.status === 'WATCHING') await cancelMonth(s.id);
+  }
+}
+
+const cancelMonth = (id: string) =>
+  transitionSnipe(id, ['AWAITING_DEPOSIT', 'WATCHING'], {
+    status: 'CANCELLED',
+    cancelledAt: new Date().toISOString(),
+    refundKey: randomUUID(),
+  });
+
 // Cancels the plan and the month that's running, and refunds what hasn't been used:
 // the running month's share through its own snipe, the months never started through the plan.
 export async function cancelPlan(plan: Snipe): Promise<Snipe | undefined> {
@@ -115,11 +131,7 @@ export async function cancelPlan(plan: Snipe): Promise<Snipe | undefined> {
   if (!cancelled) return undefined;
 
   for (const child of await childrenOf(plan.id)) {
-    const c = await transitionSnipe(child.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
-      status: 'CANCELLED',
-      cancelledAt: new Date().toISOString(),
-      refundKey: randomUUID(),
-    });
+    const c = await cancelMonth(child.id);
     if (c?.deposit?.txHash) await refundSnipe(c);
   }
   return cancelled.deposit?.txHash && refundXlm ? refundSnipe(cancelled) : cancelled;
