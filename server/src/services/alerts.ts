@@ -68,7 +68,7 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
   }
 
   if (next.status === 'FAILED' && prev.status !== 'FAILED') {
-    return `<b>${tl(L, 'Snipe failed')}</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? tl(L, 'Payout could not be sent'))}`;
+    return `<b>${tl(L, 'Snipe failed')}</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? tl(L, 'Payout could not be sent'))}${next.refundKey ? `\n${tl(L, 'Nothing was sent. Your deposit is on its way back to your wallet.')}` : ''}`;
   }
 
   if (next.kind === 'plan' && prev.status === 'AWAITING_DEPOSIT' && next.status === 'WATCHING') {
@@ -104,7 +104,8 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
   }
 
   if (next.refund?.status === 'SUCCESS' && prev.refund?.status !== 'SUCCESS') {
-    return `<b>${tl(L, 'Snipe cancelled, deposit refunded')}</b>\n${tl(L, '{amount} XLM back in your wallet', { amount: next.refund.amount })}` + link(next.refund.explorerUrl, tl(L, 'View transaction'));
+    const title = next.status === 'FAILED' ? 'Payout failed, deposit refunded' : 'Snipe cancelled, deposit refunded';
+    return `<b>${tl(L, title)}</b>\n${tl(L, '{amount} XLM back in your wallet', { amount: next.refund.amount })}` + link(next.refund.explorerUrl, tl(L, 'View transaction'));
   }
 
   if (prev.status === 'AWAITING_DEPOSIT' && next.status === 'CANCELLED' && !next.deposit?.txHash && next.error) {

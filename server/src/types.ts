@@ -93,8 +93,10 @@ export interface Snipe {
   quotedXlm?: string;
   payout?: PayoutReceipt;
   error?: string;
+  failedAt?: string;
   // missing on guest snipes: those are an unfunded demo
   deposit?: Deposit;
+  // set once money is owed back: the snipe was cancelled, or its payout was refused for good
   refundKey?: string;
   refund?: PayoutReceipt;
 }

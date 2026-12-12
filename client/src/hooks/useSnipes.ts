@@ -80,7 +80,14 @@ export function useSnipes(
           });
         } else if (s.status === 'EXECUTED' && s.payout?.status === 'PENDING') {
           toast({ title: 'Target hit, payout pending', body: s.payout.note });
-        } else if (s.status === 'FAILED') {
+        } else if (s.status === 'FAILED' && s.refund?.status === 'SUCCESS') {
+          toast({
+            tone: 'ok',
+            title: wasStatus === 'FAILED' ? 'Refund sent' : 'Payout failed, deposit refunded',
+            body: t('{amount} is back in your wallet.', { amount: xlm(s.refund.amount) }),
+            link: s.refund.explorerUrl ? { href: s.refund.explorerUrl, label: 'View transaction' } : undefined,
+          });
+        } else if (s.status === 'FAILED' && wasStatus !== 'FAILED') {
           toast({ tone: 'error', title: 'Payout failed', body: s.error });
         } else if (s.status === 'WATCHING' && wasStatus === 'AWAITING_DEPOSIT') {
           toast({ tone: 'ok', title: 'Deposit confirmed', body: t('{pair} snipe is live.', { pair: s.pair }) });

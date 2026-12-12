@@ -22,7 +22,7 @@ import {
   shortAddress,
   timeAgo,
 } from '../lib/format';
-import type { RateMap, Snipe } from '../lib/types';
+import type { PayoutReceipt, RateMap, Snipe } from '../lib/types';
 
 type Filter = 'all' | 'watching' | 'executed';
 
@@ -90,7 +90,7 @@ export function Snipes({
       setDemo(
         snipe.status === 'EXECUTED'
           ? { ok: true, snipe, seconds }
-          : { ok: false, message: snipe.error ?? t('Snipe ended as {status}', { status: snipe.status }) },
+          : { ok: false, message: [snipe.error ?? t('Snipe ended as {status}', { status: snipe.status }), snipe.refundKey && t('Nothing was sent, and your deposit goes back to your wallet.')].filter(Boolean).join('. ') },
       );
     } catch (err) {
       setDemo({ ok: false, message: err instanceof Error ? err.message : t('Simulation failed') });
@@ -443,12 +443,8 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
     return (
       <div className="space-y-1 text-xs">
         <div className="text-faint">{t('Cancelled')}{s.cancelledAt && <> · {timeAgo(s.cancelledAt)}</>}</div>
-        {r?.status === 'SUCCESS' ? (
-          <TxLink href={r.explorerUrl}>{t('Refunded {amount}', { amount: xlm(r.amount) })}</TxLink>
-        ) : r ? (
-          <span className="text-warn">{t('Refund pending')}</span>
-        ) : d?.txHash ? (
-          <span className="text-warn">{s.error ?? t('Refund queued')}</span>
+        {r || d?.txHash ? (
+          <RefundLine refund={r} note={s.error} />
         ) : (
           s.error && <span className="text-faint">{s.error}</span>
         )}
@@ -457,9 +453,12 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
   }
   if (s.status === 'FAILED') {
     return (
-      <span className="line-clamp-2 text-negative" title={s.error}>
-        {s.error ?? t('Payout failed')}
-      </span>
+      <div className="space-y-1">
+        <span className="line-clamp-2 text-negative" title={s.error}>
+          {s.error ?? t('Payout failed')}
+        </span>
+        {s.refundKey && <RefundLine refund={s.refund} />}
+      </div>
     );
   }
   if (s.status !== 'EXECUTED') return <span className="text-faint">—</span>;
@@ -500,6 +499,18 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
         <p className="line-clamp-2 text-xs text-faint" title={p.note}>
           {p.note}
         </p>
+      )}
+    </div>
+  );
+}
+
+function RefundLine({ refund, note }: { refund?: PayoutReceipt; note?: string }) {
+  return (
+    <div className="text-xs">
+      {refund?.status === 'SUCCESS' ? (
+        <TxLink href={refund.explorerUrl}>{t('Refunded {amount}', { amount: xlm(refund.amount) })}</TxLink>
+      ) : (
+        <span className="text-warn">{refund ? t('Refund pending') : (note ?? t('Refund queued'))}</span>
       )}
     </div>
   );

@@ -197,10 +197,13 @@ export interface TreasuryResult {
   createdAccount: boolean;
 }
 
+// nothing was signed and trying again won't help, so it reads like a 400
+const refused = (message: string) => Object.assign(new Error(message), { status: 400 });
+
 export function sendPayment(p: TreasuryPayment): Promise<TreasuryResult> {
   return serialize(async () => {
     await ensureTreasury();
-    if (p.destination === state!.treasury.publicKey()) throw new Error("Recipient can't be the treasury itself");
+    if (p.destination === state!.treasury.publicKey()) throw refused("Recipient can't be the treasury itself");
 
     let source = await horizon.loadAccount(state!.treasury.publicKey());
     let dest: Horizon.AccountResponse | null = null;
@@ -235,7 +238,7 @@ export function sendPayment(p: TreasuryPayment): Promise<TreasuryResult> {
     let createdAccount = false;
     if (!dest) {
       if (useUsdc) throw new Error("Recipient account doesn't exist yet");
-      if (Number(amount) < 1) throw new Error('A new Stellar account needs at least 1 XLM; raise the amount');
+      if (Number(amount) < 1) throw refused('A new Stellar account needs at least 1 XLM; raise the amount');
       op = Operation.createAccount({ destination: p.destination, startingBalance: amount });
       createdAccount = true;
     } else {
@@ -257,7 +260,10 @@ export function sendPayment(p: TreasuryPayment): Promise<TreasuryResult> {
       await horizon.submitTransaction(tx);
     } catch (err) {
       // a timeout doesn't mean it failed; ask Horizon before giving up
-      if ((await txSucceeded(hash).catch(() => null)) !== true) throw new Error(describe(err));
+      if ((await txSucceeded(hash).catch(() => null)) !== true) {
+        // keep Horizon's status: a 400 is a clear no, anything else leaves it open
+        throw Object.assign(new Error(describe(err)), { status: (err as { response?: { status?: number } })?.response?.status });
+      }
     }
 
     return { hash, asset: useUsdc ? 'USDC' : 'XLM', amount, createdAccount };

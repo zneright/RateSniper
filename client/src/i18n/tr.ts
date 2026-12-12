@@ -191,6 +191,8 @@ const dict: Record<string, string> = {
   "View transaction": "İşlemi gör",
   "Target hit, payout pending": "Hedefe ulaşıldı, ödeme bekliyor",
   "Payout failed": "Ödeme başarısız",
+  "Payout failed, deposit refunded": "Ödeme başarısız, yatırma iade edildi",
+  "Nothing was sent, and your deposit goes back to your wallet.": "Hiçbir şey gönderilmedi ve yatırdığın tutar cüzdanına dönüyor.",
   "Deposit confirmed": "Yatırma onaylandı",
   "Refund sent": "İade gönderildi",
   "Snipe dropped": "Snipe düşürüldü",

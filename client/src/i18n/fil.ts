@@ -191,6 +191,8 @@ const dict: Record<string, string> = {
   "View transaction": "Tingnan ang transaction",
   "Target hit, payout pending": "Naabot ang target, nakabinbin ang bayad",
   "Payout failed": "Pumalya ang bayad",
+  "Payout failed, deposit refunded": "Pumalya ang bayad, na-refund ang deposito",
+  "Nothing was sent, and your deposit goes back to your wallet.": "Walang naipadala, at babalik sa wallet mo ang deposito.",
   "Deposit confirmed": "Kumpirmado ang deposito",
   "Refund sent": "Naipadala ang refund",
   "Snipe dropped": "Tinanggal ang snipe",

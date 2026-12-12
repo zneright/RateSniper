@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { usingDb } from '../db.js';
 import { getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import type { PayoutReceipt, Snipe, TriggerReason } from '../types.js';
-import { executePayout, executeRefund, outcomeUnknown } from './payout.js';
-import { describe } from './treasury.js';
+import { executePayout, executeRefund, neverSent, outcomeUnknown, PayoutRejectedError } from './payout.js';
+import { describe, txSucceeded } from './treasury.js';
 
 export class SnipeStateError extends Error {}
 
@@ -51,6 +52,36 @@ export const isAbandoned = (id: string, since: string | undefined) =>
 const GIVE_UP_MS = 60 * 60_000;
 
 async function pay(snipe: Snipe, resumed = false): Promise<Snipe> {
+  const out = await attempt(snipe, resumed);
+  return owesRefund(out) ? refundSnipe(out) : out;
+}
+
+// The payout is over and nothing was sent, so a funded snipe gets its deposit back.
+export function failSnipe(snipe: Snipe, message: string): Promise<Snipe | undefined> {
+  return updateSnipe(snipe.id, {
+    status: 'FAILED',
+    failedAt: new Date().toISOString(),
+    error: message,
+    // clear the dead payout, or its hash and status would be mistaken for the refund's
+    payout: undefined,
+    pendingTxHash: undefined,
+    refundKey: snipe.deposit?.txHash ? randomUUID() : undefined,
+  });
+}
+
+export const owesRefund = (s: Snipe) =>
+  Boolean(s.deposit?.txHash && s.refundKey && !s.refund) &&
+  (s.status === 'CANCELLED' || s.status === 'FAILED') &&
+  // a plan cancelled after every month started has nothing left to give back
+  (s.kind !== 'plan' || Boolean(s.refundXlm));
+
+// Whether a treasury payout nobody confirmed is known to be dead. Its transaction expires after 30 seconds.
+async function treasuryPayoutDead(id: string) {
+  const hash = (await getSnipe(id))?.pendingTxHash;
+  return !hash || (await txSucceeded(hash).then((ok) => ok !== true, () => false));
+}
+
+async function attempt(snipe: Snipe, resumed: boolean): Promise<Snipe> {
   inFlight.add(snipe.id);
   try {
     let receipt: PayoutReceipt;
@@ -67,12 +98,18 @@ async function pay(snipe: Snipe, resumed = false): Promise<Snipe> {
       const message = describe(err);
       // time spent asleep or restarting doesn't count
       const age = Math.min(Date.now() - Date.parse(snipe.triggeredAt ?? snipe.createdAt), process.uptime() * 1000);
-      if ((resumed || snipe.deposit?.txHash) && outcomeUnknown(err) && age < GIVE_UP_MS) {
+      const funded = snipe.deposit?.txHash ? snipe.deposit : undefined;
+      const keepAsking = funded
+        ? !neverSent(err) &&
+          // Fystack can always say what became of a withdrawal, so never give up on someone's deposit
+          (funded.rail === 'fystack' || age < GIVE_UP_MS || !(await treasuryPayoutDead(snipe.id)))
+        : resumed && outcomeUnknown(err) && age < GIVE_UP_MS;
+      if (keepAsking) {
         console.warn(`[exec] ${snipe.id} no answer yet, will retry: ${message}`);
         return (await updateSnipe(snipe.id, { error: `Payout not confirmed yet, retrying: ${message}` }))!;
       }
       console.error(`[exec] ${snipe.id} payout failed: ${message}`);
-      return (await updateSnipe(snipe.id, { status: 'FAILED', error: message }))!;
+      return (await failSnipe(snipe, message))!;
     }
     // Outside the catch: the money has moved. If this save fails the snipe stays in
     // EXECUTING, and the worker picks the same transfer up again.
@@ -90,7 +127,7 @@ async function pay(snipe: Snipe, resumed = false): Promise<Snipe> {
   }
 }
 
-// Sends a cancelled snipe's deposit home. On failure the snipe keeps no refund
+// Sends the deposit of a cancelled or refused snipe home. On failure the snipe keeps no refund
 // receipt and the worker tries again; the refund key keeps retries from paying twice.
 export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
   if (inFlight.has(snipe.id)) return snipe;
@@ -102,11 +139,16 @@ export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
       },
     });
     console.log(`[refund] ${snipe.id} ${refund.amount} XLM back to ${snipe.owner} (${refund.txHash ?? refund.reference})`);
-    return (await updateSnipe(snipe.id, { refund, pendingTxHash: undefined, error: undefined }))!;
+    // a failed snipe keeps the reason it failed
+    return (await updateSnipe(snipe.id, { refund, pendingTxHash: undefined, ...(snipe.status === 'CANCELLED' && { error: undefined }) }))!;
   } catch (err) {
     const message = describe(err);
     console.error(`[refund] ${snipe.id} failed: ${message}`);
-    return (await updateSnipe(snipe.id, { error: `Refund failed, retrying: ${message}` }))!;
+    return (await updateSnipe(snipe.id, {
+      ...(snipe.status === 'CANCELLED' && { error: `Refund failed, retrying: ${message}` }),
+      // that withdrawal is dead and its key would only replay it, so the next try needs a new one
+      ...(err instanceof PayoutRejectedError && { refundKey: randomUUID() }),
+    }))!;
   } finally {
     inFlight.delete(snipe.id);
   }

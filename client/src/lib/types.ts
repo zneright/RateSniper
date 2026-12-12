@@ -59,6 +59,8 @@ export interface Snipe {
   executedAt?: string;
   cancelledAt?: string;
   deposit?: Deposit;
+  // set once a deposit is owed back
+  refundKey?: string;
   refund?: PayoutReceipt;
   executedRate?: number;
   payout?: PayoutReceipt;

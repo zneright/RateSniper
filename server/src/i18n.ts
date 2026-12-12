@@ -34,6 +34,8 @@ const DICT: Record<string, Entry> = {
   'Snipe updated': ['Snipe actualizado', 'Na-update ang snipe', 'Snipe güncellendi'],
   'send by {date} UTC': ['enviar antes del {date} UTC', 'ipadala bago ang {date} UTC', 'son gönderim {date} UTC'],
   'stop-loss {rate}': ['stop-loss {rate}', 'stop-loss {rate}', 'zarar durdur {rate}'],
+  'Nothing was sent. Your deposit is on its way back to your wallet.': ['No se envió nada. Tu depósito ya va de vuelta a tu billetera.', 'Walang naipadala. Pabalik na sa wallet mo ang deposito.', 'Hiçbir şey gönderilmedi. Yatırdığın tutar cüzdanına geri dönüyor.'],
+  'Payout failed, deposit refunded': ['Falló el pago, depósito reembolsado', 'Pumalya ang bayad, na-refund ang deposito', 'Ödeme başarısız, yatırma iade edildi'],
   'Snipe cancelled, deposit refunded': ['Snipe cancelado, depósito reembolsado', 'Kinansela ang snipe, na-refund ang deposito', 'Snipe iptal edildi, yatırma iade edildi'],
   '{amount} XLM back in your wallet': ['{amount} XLM de vuelta en tu billetera', 'Nakabalik sa wallet mo ang {amount} XLM', '{amount} XLM cüzdanına döndü'],
   'Snipe dropped': ['Snipe descartado', 'Tinanggal ang snipe', 'Snipe düşürüldü'],

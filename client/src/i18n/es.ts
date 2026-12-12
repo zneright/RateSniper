@@ -191,6 +191,8 @@ const dict: Record<string, string> = {
   "View transaction": "Ver transacción",
   "Target hit, payout pending": "Objetivo alcanzado, pago pendiente",
   "Payout failed": "Falló el pago",
+  "Payout failed, deposit refunded": "Falló el pago, depósito reembolsado",
+  "Nothing was sent, and your deposit goes back to your wallet.": "No se envió nada y tu depósito vuelve a tu billetera.",
   "Deposit confirmed": "Depósito confirmado",
   "Refund sent": "Reembolso enviado",
   "Snipe dropped": "Snipe descartado",

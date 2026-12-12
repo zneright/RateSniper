@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import { config } from './config.js';
 import { confirmed } from './services/deposit.js';
-import { executeSnipe, isAbandoned, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
+import { executeSnipe, failSnipe, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
 import { finishCancelledPlans, runPlans } from './services/plans.js';
@@ -86,12 +86,9 @@ async function reconcileDeposits() {
   }
 }
 
-// cancelled with money in the vault and no refund yet: try again
+// cancelled or refused with money in the vault and no refund yet: try again
 async function retryRefunds() {
-  // a plan cancelled after every month started has nothing left to give back
-  const owed = (await listSnipes()).filter(
-    (s) => s.status === 'CANCELLED' && s.deposit?.txHash && !s.refund && isAbandoned(s.id, s.cancelledAt) && (s.kind !== 'plan' || s.refundXlm),
-  );
+  const owed = (await listSnipes()).filter((s) => owesRefund(s) && isAbandoned(s.id, s.cancelledAt ?? s.failedAt));
   for (const s of owed) await refundSnipe(s);
 }
 
@@ -107,7 +104,8 @@ async function settlePending() {
       if (receipt) await updateSnipe(snipe.id, { status: 'EXECUTED', payout: receipt, error: undefined });
     } catch (err) {
       if (err instanceof PayoutRejectedError) {
-        await updateSnipe(snipe.id, { status: 'FAILED', error: err.message });
+        const failed = await failSnipe(snipe, err.message);
+        if (failed && owesRefund(failed)) await refundSnipe(failed);
       } else {
         console.warn(`[worker] couldn't check payout for ${snipe.id}, will retry:`, (err as Error).message);
       }
@@ -116,15 +114,15 @@ async function settlePending() {
 }
 
 async function settleRefunds() {
-  const pending = (await listSnipes()).filter((s) => s.status === 'CANCELLED' && s.refund?.status === 'PENDING');
+  const pending = (await listSnipes()).filter((s) => (s.status === 'CANCELLED' || s.status === 'FAILED') && s.refund?.status === 'PENDING');
   for (const snipe of pending) {
     try {
       const receipt = await refreshPendingPayout(snipe, snipe.refund);
-      if (receipt) await updateSnipe(snipe.id, { refund: receipt, error: undefined });
+      if (receipt) await updateSnipe(snipe.id, { refund: receipt, ...(snipe.status === 'CANCELLED' && { error: undefined }) });
     } catch (err) {
       if (err instanceof PayoutRejectedError) {
         // drop the receipt so retryRefunds sends it again under a fresh key
-        await updateSnipe(snipe.id, { refund: undefined, refundKey: crypto.randomUUID(), error: err.message });
+        await updateSnipe(snipe.id, { refund: undefined, refundKey: crypto.randomUUID(), ...(snipe.status === 'CANCELLED' && { error: err.message }) });
       } else {
         console.warn(`[worker] couldn't check refund for ${snipe.id}, will retry:`, (err as Error).message);
       }

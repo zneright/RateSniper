@@ -80,6 +80,16 @@ export function outcomeUnknown(err: unknown) {
   return typeof status !== 'number' || status >= 500 || status === 429;
 }
 
+// Proof that a payout never went out, which is what a refund needs. Fystack looks the
+// idempotency key up before it validates, and returns the first withdrawal if there is
+// one, so a 400 means no earlier try got through either. Horizon's 400 is just as final.
+// Anything else (bad credentials, rate limit, reused key) proves nothing.
+export function neverSent(err: unknown) {
+  if (err instanceof PayoutRejectedError) return true;
+  const { statusCode, status, message } = err as { statusCode?: number; status?: number; message?: string };
+  return (statusCode ?? status) === 400 && !/signature|timestamp/i.test(message ?? '');
+}
+
 // Fystack signs path + timestamp (seconds) and rejects a repeat as a replay, so
 // two identical calls in one second fail. A second later the signature is fresh.
 async function retryOnReplay<T>(fn: () => Promise<T>): Promise<T> {
@@ -164,7 +174,13 @@ async function fystackSend(t: Transfer, hooks: PayoutHooks): Promise<PayoutRecei
   for (let i = 0; i < 8 && !fystackTxHash(w) && !FYSTACK_FAILED.has(w.status) && !waitsOnHuman(); i++) {
     await new Promise((r) => setTimeout(r, 2500));
     const id = w.id;
-    w = await retryOnReplay(() => sdk.getWithdrawalStatus(walletId, id));
+    try {
+      w = await retryOnReplay(() => sdk.getWithdrawalStatus(walletId, id));
+    } catch (err) {
+      // the withdrawal exists, so a failed status check is not a failed payout; the worker follows up
+      console.warn(`[payout] couldn't check withdrawal ${id}:`, describe(err));
+      break;
+    }
   }
 
   if (FYSTACK_FAILED.has(w.status)) throw new PayoutRejectedError(`Fystack withdrawal ${w.status}: ${w.error_reason ?? 'no reason given'}`);
@@ -269,7 +285,7 @@ export async function executePayout(snipe: Snipe, hooks: PayoutHooks = {}): Prom
   );
 }
 
-// Sends a cancelled snipe's deposit back to the wallet it came from.
+// Sends a cancelled or refused snipe's deposit back to the wallet it came from.
 export async function executeRefund(snipe: Snipe, hooks: PayoutHooks = {}): Promise<PayoutReceipt> {
   const d = snipe.deposit;
   if (!d?.txHash) throw new Error('Nothing to refund, this snipe was never funded');
