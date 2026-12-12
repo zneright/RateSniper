@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { usingDb } from '../db.js';
 import { claimForward, getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import type { PayoutReceipt, Snipe, TriggerReason } from '../types.js';
+import { withinDemoLimit } from './demo.js';
 import { FORWARD_TTL_MS, forwardXlm, isPasskeyWallet } from './passkey.js';
 import { executePayout, executeRefund, explorerTx, neverSent, outcomeUnknown, PayoutRejectedError, refreshPendingPayout } from './payout.js';
 import { describe, txSucceeded } from './treasury.js';
@@ -16,14 +17,17 @@ interface Trigger {
 
 export async function executeSnipe(id: string, trigger: Trigger): Promise<Snipe> {
   // a plan never pays by itself; its monthly snipes do
-  if ((await getSnipe(id))?.kind === 'plan') throw new SnipeStateError("A plan doesn't fire, its monthly snipes do");
-  const claimed = await transitionSnipe(id, 'WATCHING', {
-    status: 'EXECUTING',
-    triggeredBy: trigger.by,
-    triggerReason: trigger.reason,
-    triggeredAt: new Date().toISOString(),
-    executedRate: trigger.rate,
-  });
+  const found = await getSnipe(id);
+  if (found?.kind === 'plan') throw new SnipeStateError("A plan doesn't fire, its monthly snipes do");
+  const claim = () =>
+    transitionSnipe(id, 'WATCHING', {
+      status: 'EXECUTING',
+      triggeredBy: trigger.by,
+      triggerReason: trigger.reason,
+      triggeredAt: new Date().toISOString(),
+      executedRate: trigger.rate,
+    });
+  const claimed = found?.owner === 'guest' && found.status === 'WATCHING' ? await withinDemoLimit(found, claim) : await claim();
 
   if (!claimed) {
     const current = await getSnipe(id);

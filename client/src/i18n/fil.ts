@@ -429,6 +429,10 @@ const dict: Record<string, string> = {
   "Sign in with your passkey again to deposit": "Mag-sign in ulit gamit ang passkey mo para magdeposito",
   "Your last deposit is still confirming. Give it a minute.": "Kinukumpirma pa ang huli mong deposito. Maghintay ng isang minuto.",
   "Your deposit is still confirming. It'll show up here in a minute or two.": "Kinukumpirma pa ang deposito mo. Lalabas ito rito sa loob ng isa o dalawang minuto.",
+  "The demo has paid out its limit for today. Sign in to fund your own snipe.": "Naabot na ng demo ang limit nito ngayong araw. Mag-sign in para pondohan ang sarili mong snipe.",
+  "The demo wallet is running low. Sign in to fund your own snipe.": "Paubos na ang laman ng demo wallet. Mag-sign in para pondohan ang sarili mong snipe.",
+  "You've made a lot of demo snipes today. Sign in to keep going.": "Marami ka nang nagawang demo snipe ngayong araw. Mag-sign in para magpatuloy.",
+  "You've run a lot of demo payouts today. Sign in to keep going.": "Marami ka nang pinatakbong demo payout ngayong araw. Mag-sign in para magpatuloy.",
 };
 
 export default dict;

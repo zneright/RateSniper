@@ -429,6 +429,10 @@ const dict: Record<string, string> = {
   "Sign in with your passkey again to deposit": "Vuelve a iniciar sesión con tu passkey para depositar",
   "Your last deposit is still confirming. Give it a minute.": "Tu último depósito aún se está confirmando. Espera un minuto.",
   "Your deposit is still confirming. It'll show up here in a minute or two.": "Tu depósito aún se está confirmando. Aparecerá aquí en un minuto o dos.",
+  "The demo has paid out its limit for today. Sign in to fund your own snipe.": "La demo ya pagó su límite de hoy. Inicia sesión para fondear tu propio snipe.",
+  "The demo wallet is running low. Sign in to fund your own snipe.": "A la billetera demo le queda poco saldo. Inicia sesión para fondear tu propio snipe.",
+  "You've made a lot of demo snipes today. Sign in to keep going.": "Hoy creaste muchos snipes demo. Inicia sesión para continuar.",
+  "You've run a lot of demo payouts today. Sign in to keep going.": "Hoy hiciste muchos pagos demo. Inicia sesión para continuar.",
 };
 
 export default dict;

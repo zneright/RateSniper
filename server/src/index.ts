@@ -18,7 +18,6 @@ import { startWorker } from './worker.js';
 import { bodyErrors, rateLimit, securityHeaders, writeLimit } from './security.js';
 
 const app = express();
-// Render sits behind one proxy; this makes req.ip the caller, not the proxy
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 

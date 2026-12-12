@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import { config } from './config.js';
+import { DemoLimitError } from './services/demo.js';
 import { confirmed } from './services/deposit.js';
 import { executeSnipe, failSnipe, followRefund, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
@@ -45,7 +46,8 @@ async function checkSnipes() {
       if (done.status === 'EXECUTED') workerState.executed++;
     } catch (err) {
       // someone pressed the demo button on it between our read and now
-      if (!(err instanceof SnipeStateError)) throw err;
+      // or the demo has spent its budget, so it keeps waiting
+      if (!(err instanceof SnipeStateError || err instanceof DemoLimitError)) throw err;
     }
   }
 }

@@ -429,6 +429,10 @@ const dict: Record<string, string> = {
   "Sign in with your passkey again to deposit": "Para yatırmak için passkey ile tekrar giriş yap",
   "Your last deposit is still confirming. Give it a minute.": "Son yatırma işlemin hâlâ onaylanıyor. Bir dakika bekle.",
   "Your deposit is still confirming. It'll show up here in a minute or two.": "Yatırma işlemin hâlâ onaylanıyor. Bir iki dakika içinde burada görünecek.",
+  "The demo has paid out its limit for today. Sign in to fund your own snipe.": "Demo bugünkü ödeme sınırına ulaştı. Kendi snipe'ını fonlamak için giriş yap.",
+  "The demo wallet is running low. Sign in to fund your own snipe.": "Demo cüzdanının bakiyesi azaldı. Kendi snipe'ını fonlamak için giriş yap.",
+  "You've made a lot of demo snipes today. Sign in to keep going.": "Bugün çok sayıda demo snipe oluşturdun. Devam etmek için giriş yap.",
+  "You've run a lot of demo payouts today. Sign in to keep going.": "Bugün çok sayıda demo ödeme çalıştırdın. Devam etmek için giriş yap.",
 };
 
 export default dict;

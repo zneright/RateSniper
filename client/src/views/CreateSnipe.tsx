@@ -12,8 +12,8 @@ import type { HistoryRange, Pair, RateMap, Recipient, SnipeDraft } from '../lib/
 
 const MAX_AMOUNT = 10_000;
 // unfunded demo snipes pay out of a shared wallet, so the server keeps them small
-const GUEST_MAX_AMOUNT = 25;
-const GUEST_PLAN_MAX_TOTAL = 50;
+const GUEST_MAX_AMOUNT = 5;
+const GUEST_PLAN_MAX_TOTAL = 15;
 
 type RecipientKind = Recipient['kind'];
 
