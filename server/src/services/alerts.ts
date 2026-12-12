@@ -1,6 +1,7 @@
 import { onSnipeChange } from '../store.js';
 import type { Pair, Snipe } from '../types.js';
 import { notifyOwner, telegramEnabled } from './telegram.js';
+import { config } from '../config.js';
 
 const QUOTE: Record<Pair, { prefix: string; decimals: number; perUsd: boolean }> = {
   'USD/PHP': { prefix: '₱', decimals: 3, perUsd: true },
@@ -40,12 +41,14 @@ const HEADLINE = {
 function paid(s: Snipe) {
   const reason = HEADLINE[s.triggerReason ?? 'target'];
   const demo = s.triggeredBy === 'demo' ? ' (demo)' : '';
+  const month = s.month ? ` · month ${s.month}` : '';
   return (
-    `<b>${reason}, payout sent${demo}</b>\n` +
+    `<b>${reason}, payout sent${demo}${month}</b>\n` +
     `${s.pair} at ${rate(s, s.executedRate)}\n` +
     `${usdc(s.amount)} to ${recipient(s)}` +
     savings(s) +
-    link(s.payout?.explorerUrl)
+    link(s.payout?.explorerUrl) +
+    link(`${config.publicAppUrl.replace(/\/$/, '')}/#/r/${s.id}`, 'Receipt to share')
   );
 }
 
@@ -65,6 +68,17 @@ export function alertFor(prev: Snipe, next: Snipe): string | null {
 
   if (next.status === 'FAILED' && prev.status !== 'FAILED') {
     return `<b>Snipe failed</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? 'Payout could not be sent')}`;
+  }
+
+  if (next.kind === 'plan' && prev.status === 'AWAITING_DEPOSIT' && next.status === 'WATCHING') {
+    return (
+      `<b>Monthly plan is live</b>\n${next.plan?.months} months of ${usdc(next.amount)} to ${recipient(next)}. ` +
+      `Each month watches ${next.pair} for ${rate(next, next.targetRate)} for ${next.plan?.windowDays} days, then sends at the market rate.` +
+      link(next.deposit?.explorerUrl, 'Deposit')
+    );
+  }
+  if (next.kind === 'plan' && prev.status === 'WATCHING' && next.status === 'EXECUTED') {
+    return `<b>Monthly plan finished</b>\nAll ${next.plan?.months} months have run.`;
   }
 
   if (prev.status === 'AWAITING_DEPOSIT' && next.status === 'WATCHING') {

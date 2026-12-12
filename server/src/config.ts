@@ -16,6 +16,8 @@ export const config = {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
+  // where receipt links point; the first allowed origin is the deployed client
+  publicAppUrl: env('PUBLIC_APP_URL', '') || env('CLIENT_ORIGIN', 'http://localhost:5173').split(',')[0].trim(),
   snipesFile: dataPath('SNIPES_FILE', 'snipes.json'),
 
   reflector: {

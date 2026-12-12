@@ -259,7 +259,7 @@ export async function executeRefund(snipe: Snipe, hooks: PayoutHooks = {}): Prom
     {
       destination: snipe.owner,
       usdc: snipe.amount,
-      fixedXlm: d.amount,
+      fixedXlm: snipe.refundXlm ?? d.amount,
       memo: `Refund ${snipe.id.slice(0, 8)}`,
       idempotencyKey: snipe.refundKey,
       pendingTxHash: snipe.pendingTxHash,

@@ -5,6 +5,7 @@ import { ensureStore } from './store.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { ratesRouter } from './routes/rates.js';
+import { receiptsRouter } from './routes/receipts.js';
 import { snipesRouter } from './routes/snipes.js';
 import { telegramRouter } from './routes/telegram.js';
 import { startAlerts } from './services/alerts.js';
@@ -22,6 +23,7 @@ app.use(express.json({ limit: '32kb' }));
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
 app.use('/api/rates', ratesRouter);
+app.use('/api/receipts', receiptsRouter);
 app.use('/api/snipes', snipesRouter);
 app.use('/api/telegram', telegramRouter);
 

@@ -46,7 +46,12 @@ export interface Snipe {
   floorRate?: number;
   editedAt?: string;
   // 'alert' only notifies the owner; nothing is deposited or sent
-  kind?: 'send' | 'alert';
+  kind?: 'send' | 'alert' | 'plan';
+  // a monthly plan: one deposit, and each month a normal snipe with planId and month set
+  plan?: { months: number; windowDays: number; cycle: number; startedAt?: string; nextStartAt?: string; shares?: string[] };
+  planId?: string;
+  month?: number;
+  refundXlm?: string;
   createdRate?: number;
   triggeredBy?: 'oracle' | 'demo';
   triggerReason?: 'target' | 'deadline' | 'stop-loss';
@@ -60,7 +65,10 @@ export interface Snipe {
   error?: string;
 }
 
-export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient' | 'sendBy' | 'floorRate' | 'kind'>;
+export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient' | 'sendBy' | 'floorRate' | 'kind'> & {
+  months?: number;
+  windowDays?: number;
+};
 
 export type RateSource = 'reflector' | 'cache' | 'fallback';
 

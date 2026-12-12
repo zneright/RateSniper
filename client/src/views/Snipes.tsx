@@ -4,6 +4,7 @@ import { LogoLoader } from '../components/Logo';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
 import { PageTitle } from './Vault';
 import { EditSnipe } from '../components/EditSnipe';
+import { PlanCard } from '../components/PlanCard';
 import type { SnipeEdit } from '../lib/api';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { reachOf, reachShort } from '../lib/reach';
@@ -44,6 +45,7 @@ export function Snipes({
   onNewSnipe,
   onRetry,
   onEdit,
+  onNextMonth,
 }: {
   snipes: Snipe[];
   rates: RateMap;
@@ -57,16 +59,19 @@ export function Snipes({
   onNewSnipe: () => void;
   onRetry?: () => void;
   onEdit: (id: string, patch: SnipeEdit) => Promise<void>;
+  onNextMonth: (id: string) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [demo, setDemo] = useState<DemoResult | null>(null);
 
   const sorted = useMemo(() => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [snipes]);
-  const rows = sorted.filter((s) =>
+  // plans get their own cards; their monthly snipes stay in the list like any other
+  const plans = sorted.filter((s) => s.kind === 'plan');
+  const rows = sorted.filter((s) => s.kind !== 'plan').filter((s) =>
     filter === 'all' ? true : filter === 'watching' ? s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED' || s.status === 'ALERTED',
   );
   const nextUp = sorted.find((s) => s.status === 'WATCHING' && s.kind !== 'alert');
-  const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
+  const watchingCount = snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').length;
   // a week of history per pair, for the "reached N times" line on watching snipes
   const php = useRateHistory('USD/PHP', '7d');
   const tryHist = useRateHistory('USD/TRY', '7d');
@@ -149,6 +154,25 @@ export function Snipes({
         )}
       </div>
 
+      {plans.length > 0 && (
+        <Card>
+          <CardHeader title="Monthly plans" />
+          <ul className="divide-y divide-line">
+            {plans.map((p) => (
+              <PlanCard
+                key={p.id}
+                plan={p}
+                months={snipes.filter((s) => s.planId === p.id)}
+                pending={pending}
+                onFund={onFund}
+                onNextMonth={onNextMonth}
+                onCancel={onCancel}
+              />
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card>
         <CardHeader
           title="All snipes"
@@ -228,6 +252,12 @@ export function Snipes({
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                      {s.month && (
+                        <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent">
+                          Month {s.month}
+                          {plans.find((p) => p.id === s.planId)?.plan && ` of ${plans.find((p) => p.id === s.planId)!.plan!.months}`}
+                        </span>
+                      )}
                       <span className="text-muted">{s.pair}</span>
                       <span className="num font-medium">≥ {formatRate(s.pair, s.targetRate)}</span>
                       <SafetyNets snipe={s} />
@@ -446,6 +476,11 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
       <SavingsLine snipe={s} />
       {p && (
         <div className="flex flex-wrap items-center gap-x-2 text-xs">
+          {p.status === 'SUCCESS' && (
+            <a href={`#/r/${s.id}`} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
+              Receipt
+            </a>
+          )}
           {p.explorerUrl ? (
             <a href={p.explorerUrl} target="_blank" rel="noreferrer" className="font-mono text-accent hover:underline">
               {p.txHash?.slice(0, 10)}… ↗

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
 import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
 import { getRate } from '../services/reflector.js';
+import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDepositXdr, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { getSnipe, insertSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
@@ -60,8 +61,20 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   const recipient = parseRecipient(body.recipient);
   if (typeof recipient === 'string') return recipient;
 
+  const isPlan = body.kind === 'plan';
+  let plan: { months: number; windowDays: number } | undefined;
+  if (isPlan) {
+    const months = Number(body.months);
+    const windowDays = Number(body.windowDays);
+    if (!Number.isInteger(months) || months < 2 || months > 12) return 'months must be between 2 and 12';
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 28) return 'windowDays must be between 1 and 28';
+    if (amount * months > MAX_AMOUNT) return `a plan can't hold more than ${MAX_AMOUNT} USDC in total`;
+    plan = { months, windowDays };
+  }
+
   let sendBy: string | undefined;
-  if (body.sendBy != null && body.sendBy !== '') {
+  // a plan's deadline is per month, set from windowDays
+  if (!isPlan && body.sendBy != null && body.sendBy !== '') {
     const t = Date.parse(String(body.sendBy));
     if (!Number.isFinite(t)) return 'sendBy must be a date';
     if (t < Date.now() + 60_000) return 'sendBy must be at least a minute from now';
@@ -77,7 +90,8 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   }
 
   return {
-    kind: 'send',
+    kind: isPlan ? 'plan' : 'send',
+    ...(plan ? { plan: { ...plan, cycle: 0 } } : {}),
     owner,
     pair,
     amount: Math.round(amount * 100) / 100,
@@ -121,8 +135,17 @@ snipesRouter.post('/', async (req, res, next) => {
       createdAt: new Date().toISOString(),
       idempotencyKey: randomUUID(),
       createdRate: now && now.source !== 'fallback' ? now.value : undefined,
-      deposit: funded ? await planDeposit(id, parsed.amount) : undefined,
+      deposit: funded ? await planDeposit(id, parsed.kind === 'plan' ? parsed.amount * parsed.plan!.months : parsed.amount) : undefined,
     });
+    if (snipe.kind === 'plan' && snipe.plan) {
+      if (snipe.deposit) {
+        const withShares = await updateSnipe(snipe.id, { plan: { ...snipe.plan, shares: splitShares(snipe.deposit.amount, snipe.plan.months) } });
+        return void res.status(201).json(withShares);
+      }
+      // a guest plan is live right away, so start its first month now
+      await startNextMonth(snipe.id);
+      return void res.status(201).json(await getSnipe(snipe.id));
+    }
     res.status(201).json(snipe);
   } catch (err) {
     if (err instanceof DepositError) {
@@ -141,6 +164,7 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     const snipe = await getSnipe(req.params.id);
     if (!snipe) return void res.status(404).json({ error: 'Snipe not found' });
     if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    if (snipe.kind === 'plan') return void res.status(400).json({ error: "A plan can't be edited. Edit this month's snipe, or cancel the plan and make a new one." });
     const body = (req.body ?? {}) as Body;
     const has = (k: string) => Object.prototype.hasOwnProperty.call(body, k);
     const parsed = parseSnipe({
@@ -219,12 +243,27 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
     });
     const live = await transitionSnipe(snipe.id, 'AWAITING_DEPOSIT', { status: 'WATCHING', deposit, error: undefined });
     console.log(`[deposit] ${snipe.id} funded with ${deposit.amount} XLM (${deposit.txHash})`);
+    if (snipe.kind === 'plan') await startNextMonth(snipe.id).catch(() => null);
     res.json(live ?? (await getSnipe(snipe.id)));
   } catch (err) {
     if (err instanceof DepositError) {
       res.status(400).json({ error: err.message });
       return;
     }
+    next(err);
+  }
+});
+
+// Demo mode for plans: start the next month now instead of waiting a month.
+snipesRouter.post('/:id/next-month', async (req, res, next) => {
+  try {
+    const plan = await getSnipe(req.params.id);
+    if (!plan || plan.kind !== 'plan') return void res.status(404).json({ error: 'Plan not found' });
+    if (!(await canActFor(req, plan.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    const child = await startNextMonth(plan.id, true);
+    res.json({ plan: await getSnipe(plan.id), started: child });
+  } catch (err) {
+    if (err instanceof PlanError) return void res.status(409).json({ error: err.message });
     next(err);
   }
 });
@@ -256,6 +295,11 @@ snipesRouter.post('/:id/cancel', async (req, res, next) => {
     const target = await getSnipe(req.params.id);
     if (!target) return void res.status(404).json({ error: 'Snipe not found' });
     if (!(await canActFor(req, target.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    if (target.kind === 'plan') {
+      const done = await cancelPlan(target);
+      if (done) return void res.json(done);
+      return void res.status(409).json({ error: 'This plan has already ended' });
+    }
     const cancelled = await transitionSnipe(req.params.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       status: 'CANCELLED',
       cancelledAt: new Date().toISOString(),

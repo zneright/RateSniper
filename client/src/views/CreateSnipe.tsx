@@ -89,7 +89,9 @@ export function CreateSnipe({
   }));
   const [submitted, setSubmitted] = useState(false);
   // 'alert' only messages you when the rate gets there: no amount, recipient or deposit
-  const [mode, setMode] = useState<'send' | 'alert'>('send');
+  const [mode, setMode] = useState<'send' | 'plan' | 'alert'>('send');
+  const [months, setMonths] = useState(3);
+  const [windowDays, setWindowDays] = useState(10);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -100,7 +102,10 @@ export function CreateSnipe({
   const reach = useMemo(() => reachOf(history.points, Number(form.target)), [history.points, form.target]);
   const errors = useMemo(() => {
     const all = validate(form);
-    return mode === 'alert' ? (all.target ? { target: all.target } : {}) : all;
+    if (mode === 'alert') return all.target ? { target: all.target } : {};
+    // a plan's deadline comes from its watch window
+    if (mode === 'plan') delete all.sendBy;
+    return all;
   }, [form, mode]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
@@ -114,7 +119,8 @@ export function CreateSnipe({
   const floor = Number(form.floor);
   const gap = target > 0 && current ? ((target - current) / current) * 100 : undefined;
   const xlmUsd = rates['XLM/USD']?.value;
-  const depositXlm = signedIn && amount > 0 && xlmUsd ? amount / xlmUsd : undefined;
+  const total = mode === 'plan' ? amount * months : amount;
+  const depositXlm = signedIn && total > 0 && xlmUsd ? total / xlmUsd : undefined;
   const localPayout = info.base === 'USD' && amount > 0 && target > 0 ? amount * target : undefined;
 
   const submit = async (e: FormEvent) => {
@@ -153,8 +159,9 @@ export function CreateSnipe({
         amount,
         targetRate: target,
         recipient,
-        sendBy: form.sendBy ? new Date(form.sendBy).toISOString() : undefined,
+        sendBy: mode === 'send' && form.sendBy ? new Date(form.sendBy).toISOString() : undefined,
         floorRate: form.floor ? floor : undefined,
+        ...(mode === 'plan' ? { kind: 'plan' as const, months, windowDays } : {}),
       });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Could not create the snipe');
@@ -166,13 +173,14 @@ export function CreateSnipe({
   return (
     <div className="space-y-6">
       <PageTitle
-        title={mode === 'alert' ? 'New rate alert' : 'New snipe'}
+        title={mode === 'alert' ? 'New rate alert' : mode === 'plan' ? 'New monthly plan' : 'New snipe'}
         action={
-          <Segmented<'send' | 'alert'>
+          <Segmented<'send' | 'plan' | 'alert'>
             value={mode}
             onChange={setMode}
             options={[
-              { value: 'send', label: 'Send money' },
+              { value: 'send', label: 'Send once' },
+              { value: 'plan', label: 'Monthly' },
               { value: 'alert', label: 'Just alert me' },
             ]}
           />
@@ -184,10 +192,10 @@ export function CreateSnipe({
         <div className="space-y-6 px-5 py-5">
           {/* the send / receive ticket */}
           <div className="rounded-2xl border border-line-strong bg-raised/60 p-1.5">
-            {mode === 'send' && (
+            {mode !== 'alert' && (
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
               <label htmlFor="amount" className="text-[13px] font-medium text-muted">
-                You send
+                {mode === 'plan' ? 'You send each month' : 'You send'}
               </label>
               <div className="mt-1 flex items-center gap-3">
                 <input
@@ -278,7 +286,7 @@ export function CreateSnipe({
               </label>
               <div className="mt-1 flex items-center gap-3">
                 <p className="num min-w-0 flex-1 truncate text-[30px] font-semibold tracking-tight">
-                  {mode === 'send' && localPayout !== undefined ? (
+                  {mode !== 'alert' && localPayout !== undefined ? (
                     <>
                       <span className="text-faint">{info.prefix}</span>
                       {formatAmount(localPayout)}
@@ -314,8 +322,32 @@ export function CreateSnipe({
             </div>
           </div>
 
-          {mode === 'send' && (
+          {mode !== 'alert' && (
           <div className="grid gap-5 sm:grid-cols-2">
+            {mode === 'plan' ? (
+              <Field
+                label="Schedule"
+                htmlFor="months"
+                hint={`Each month watches for ${windowDays} day${windowDays === 1 ? '' : 's'}, then sends at the market rate.`}
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  <Select id="months" value={months} onChange={(e) => setMonths(Number(e.target.value))} aria-label="Months">
+                    {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+                      <option key={n} value={n}>
+                        {n} months
+                      </option>
+                    ))}
+                  </Select>
+                  <Select value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))} aria-label="Days to watch each month">
+                    {[3, 5, 7, 10, 14, 21, 28].map((n) => (
+                      <option key={n} value={n}>
+                        Watch {n} days
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </Field>
+            ) : (
             <Field
               label="Send by (optional)"
               htmlFor="sendBy"
@@ -339,6 +371,7 @@ export function CreateSnipe({
                 {form.sendBy && <Chip onClick={() => set('sendBy', '')}>Clear</Chip>}
               </div>
             </Field>
+            )}
 
             <Field
               label="Stop-loss (optional)"
@@ -405,7 +438,7 @@ export function CreateSnipe({
             />
           </div>
 
-          {mode === 'send' && (
+          {mode !== 'alert' && (
           <div className="space-y-4 border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-[15px] font-semibold tracking-tight">Recipient</h3>
@@ -481,8 +514,16 @@ export function CreateSnipe({
                 <span className="font-normal text-muted">Nothing, just a message</span>
               </Row>
             )}
-            {mode === 'send' && <Row label="You send">{amount > 0 ? `${formatAmount(amount)} USDC` : '—'}</Row>}
-            {mode === 'send' && form.kind === 'bank' && localPayout !== undefined && (
+            {mode !== 'alert' && <Row label={mode === 'plan' ? 'Each month' : 'You send'}>{amount > 0 ? `${formatAmount(amount)} USDC` : '—'}</Row>}
+            {mode === 'plan' && (
+              <>
+                <Row label="Schedule">
+                  {months} months · watch {windowDays} days
+                </Row>
+                <Row label="Total">{amount > 0 ? `${formatAmount(total)} USDC` : '—'}</Row>
+              </>
+            )}
+            {mode !== 'alert' && form.kind === 'bank' && localPayout !== undefined && (
               <Row label="They get ≈">
                 {info.prefix}
                 {formatAmount(localPayout)}
@@ -498,14 +539,14 @@ export function CreateSnipe({
             {mode === 'send' && form.sendBy && !errors.sendBy && (
               <Row label="Or send by">{new Date(form.sendBy).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Row>
             )}
-            {mode === 'send' && floor > 0 && !errors.floor && (
+            {mode !== 'alert' && floor > 0 && !errors.floor && (
               <Row label="Stop-loss">
                 ≤ {formatRate(form.pair, floor)}
               </Row>
             )}
             <Row label="Checked">Every minute</Row>
           </dl>
-          {mode === 'send' && floor > 0 && current !== undefined && floor >= current && (
+          {mode !== 'alert' && floor > 0 && current !== undefined && floor >= current && (
             <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
               Stop-loss is at or above the current rate, so this will send on the next check.
             </p>
@@ -519,7 +560,7 @@ export function CreateSnipe({
           )}
           <div className="border-t border-line px-5 py-4">
             <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign || (mode === 'alert' && !signedIn)}>
-              {mode === 'alert' ? 'Set alert' : signedIn ? 'Create and deposit' : 'Create demo snipe'}
+              {mode === 'alert' ? 'Set alert' : mode === 'plan' ? (signedIn ? 'Create plan and deposit' : 'Create demo plan') : signedIn ? 'Create and deposit' : 'Create demo snipe'}
             </Button>
             {mode === 'alert' && !signedIn && (
               <p className="mt-3 text-xs text-warn">Sign in first. Alerts belong to your wallet so they can reach your Telegram.</p>
@@ -531,6 +572,8 @@ export function CreateSnipe({
             <p className="mt-3 text-xs leading-relaxed text-faint">
               {mode === 'alert'
                 ? 'Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.'
+                : mode === 'plan'
+                ? `One deposit covers all ${months} months. Month 1 starts as soon as it lands, then one a month. Cancelling refunds the months that haven't started.`
                 : signedIn
                 ? 'Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.'
                 : 'Runs on our server, so it still fires if you close this tab. One payout per snipe.'}

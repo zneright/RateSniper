@@ -1,0 +1,47 @@
+import { Router } from 'express';
+import { getSnipe } from '../store.js';
+import type { Snipe } from '../types.js';
+
+export const receiptsRouter = Router();
+
+// What a shared receipt shows. Anyone with the link can open it, so it carries
+// no wallet addresses beyond a masked recipient and nothing about the sender.
+function maskRecipient(s: Snipe) {
+  const r = s.recipient;
+  if (r.kind === 'stellar') return { kind: 'stellar' as const, label: `${r.address.slice(0, 4)}…${r.address.slice(-4)}` };
+  const first = r.accountName.trim().split(/\s+/)[0] ?? '';
+  return { kind: 'bank' as const, label: `${r.bank} ••${r.accountNumber.slice(-4)}`, name: first };
+}
+
+export function publicReceipt(s: Snipe) {
+  const p = s.payout!;
+  return {
+    id: s.id,
+    pair: s.pair,
+    amount: s.amount,
+    targetRate: s.targetRate,
+    executedRate: s.executedRate,
+    createdRate: s.createdRate,
+    triggerReason: s.triggerReason ?? 'target',
+    demo: s.triggeredBy === 'demo',
+    funded: Boolean(s.deposit?.txHash),
+    month: s.month,
+    createdAt: s.createdAt,
+    executedAt: s.executedAt ?? s.triggeredAt,
+    recipient: maskRecipient(s),
+    payout: { asset: p.asset, amount: p.amount, provider: p.provider, txHash: p.txHash, explorerUrl: p.explorerUrl },
+  };
+}
+
+receiptsRouter.get('/:id', async (req, res, next) => {
+  try {
+    const s = await getSnipe(String(req.params.id).slice(0, 80));
+    // only finished payouts have a receipt; anything else looks the same as "not found"
+    if (!s || s.kind === 'plan' || s.kind === 'alert' || s.status !== 'EXECUTED' || s.payout?.status !== 'SUCCESS') {
+      return void res.status(404).json({ error: 'No receipt here. It may not be paid yet, or the link is wrong.' });
+    }
+    res.json(publicReceipt(s));
+  } catch (err) {
+    next(err);
+  }
+});

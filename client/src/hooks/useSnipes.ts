@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast';
-import { cancelSnipe, createSnipe, editSnipe, type SnipeEdit, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
+import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
 import { formatRate, formatSavings, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
@@ -165,6 +165,22 @@ export function useSnipes(
     [signXdr, toast, refresh],
   );
 
+  const nextMonth = useCallback(
+    async (planId: string) => {
+      setPending(planId);
+      try {
+        const { started } = await startNextMonth(planId);
+        if (started) toast({ tone: 'ok', title: `Month ${started.month} started`, body: `Watching ${started.pair} for ${formatRate(started.pair, started.targetRate)}.` });
+      } catch (err) {
+        toast({ tone: 'error', title: "Couldn't start the next month", body: errText(err) });
+      } finally {
+        setPending(null);
+        refresh();
+      }
+    },
+    [toast, refresh],
+  );
+
   // errors go back to the form so it can show them next to the fields
   const edit = useCallback(
     async (id: string, patch: SnipeEdit) => {
@@ -179,7 +195,10 @@ export function useSnipes(
     async (draft: SnipeDraft) => {
       const snipe = await createSnipe(owner, draft);
       upsert(snipe);
-      if (snipe.kind === 'alert') {
+      if (snipe.kind === 'plan' && snipe.status === 'WATCHING') {
+        toast({ tone: 'ok', title: 'Monthly plan is live', body: 'Month 1 has started. It shows up under your snipes.' });
+        refresh();
+      } else if (snipe.kind === 'alert') {
         toast({ tone: 'ok', title: 'Alert set', body: `We'll tell you when ${snipe.pair} reaches ${formatRate(snipe.pair, snipe.targetRate)}.` });
       } else if (snipe.status === 'AWAITING_DEPOSIT') {
         // not awaited: the form moves on to the list, where the row shows the deposit going through
@@ -246,5 +265,5 @@ export function useSnipes(
     [toast, refresh],
   );
 
-  return { snipes, edit, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
+  return { snipes, edit, nextMonth, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
 }

@@ -12,6 +12,8 @@ interface Trigger {
 }
 
 export async function executeSnipe(id: string, trigger: Trigger): Promise<Snipe> {
+  // a plan never pays by itself; its monthly snipes do
+  if ((await getSnipe(id))?.kind === 'plan') throw new SnipeStateError("A plan doesn't fire, its monthly snipes do");
   const claimed = await transitionSnipe(id, 'WATCHING', {
     status: 'EXECUTING',
     triggeredBy: trigger.by,

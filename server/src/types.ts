@@ -44,12 +44,29 @@ export interface Deposit {
   confirmedAt?: string;
 }
 
+export interface PlanInfo {
+  months: number;
+  windowDays: number; // how long each month watches before sending at the market rate
+  cycle: number; // months started so far
+  startedAt?: string;
+  nextStartAt?: string;
+  shares?: string[]; // XLM per month, adding up to the deposit exactly
+}
+
 export interface Snipe {
   id: string;
   owner: string;
   // 'alert' only tells the owner when the rate gets there: no amount, deposit or payout.
   // Its recipient is the owner's own address, never paid.
-  kind?: 'send' | 'alert';
+  // 'plan' is a monthly remittance: one deposit for several months, and each month
+  // it starts a normal snipe (planId set) that pays out of that month's share.
+  // A plan itself never fires or pays.
+  kind?: 'send' | 'alert' | 'plan';
+  plan?: PlanInfo;
+  planId?: string;
+  month?: number; // 1-based, on a plan's monthly snipe
+  // a cancelled plan only refunds the months it never started
+  refundXlm?: string;
   pair: Pair;
   amount: number;
   targetRate: number;

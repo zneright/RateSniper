@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type View = 'home' | 'vault' | 'new' | 'snipes';
+export type View = 'home' | 'vault' | 'new' | 'snipes' | 'receipt';
 
 const VIEWS: View[] = ['home', 'vault', 'new', 'snipes'];
 
@@ -13,7 +13,13 @@ export function markSigningIn() {
   sessionStorage.setItem(AFTER_LOGIN, String(Date.now()));
 }
 
+// a shared receipt link: #/r/<snipe id>
+export function receiptId(): string | null {
+  return window.location.hash.match(/^#\/r\/([\w-]{8,80})$/)?.[1] ?? null;
+}
+
 function read(): View {
+  if (receiptId()) return 'receipt';
   const v = window.location.hash.replace(/^#\/?/, '') as View;
   if (VIEWS.includes(v)) return v;
   const started = Number(sessionStorage.getItem(AFTER_LOGIN));

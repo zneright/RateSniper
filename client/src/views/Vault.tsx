@@ -32,8 +32,8 @@ export function Vault({
   loading?: boolean;
   onNewSnipe: () => void;
 }) {
-  const watching = snipes.filter((s) => s.status === 'WATCHING');
-  const executed = snipes.filter((s) => s.status === 'EXECUTED');
+  const watching = snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan');
+  const executed = snipes.filter((s) => s.status === 'EXECUTED' && s.kind !== 'plan');
   const sent = executed.reduce((sum, s) => sum + s.amount, 0);
   const locked = watching.reduce((sum, s) => sum + s.amount, 0);
   const held = watching.reduce((sum, s) => sum + (s.deposit?.txHash ? Number(s.deposit.amount) : 0), 0);

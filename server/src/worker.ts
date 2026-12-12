@@ -4,6 +4,7 @@ import { confirmed } from './services/deposit.js';
 import { executeSnipe, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
+import { runPlans } from './services/plans.js';
 import { txSucceeded } from './services/treasury.js';
 import { listSnipes, transitionSnipe, updateSnipe } from './store.js';
 import type { Snipe, TriggerReason } from './types.js';
@@ -27,7 +28,7 @@ function triggerFor(snipe: Snipe, rate: number): TriggerReason | null {
 }
 
 async function checkSnipes() {
-  const watching = (await listSnipes()).filter((s) => s.status === 'WATCHING');
+  const watching = (await listSnipes()).filter((s) => s.status === 'WATCHING' && s.kind !== 'plan');
   if (watching.length === 0) return;
 
   const snap = await getRates({ force: true });
@@ -72,7 +73,10 @@ async function reconcileDeposits() {
 
 // cancelled with money in the vault and no refund yet: try again
 async function retryRefunds() {
-  const owed = (await listSnipes()).filter((s) => s.status === 'CANCELLED' && s.deposit?.txHash && !s.refund);
+  // a plan cancelled after every month started has nothing left to give back
+  const owed = (await listSnipes()).filter(
+    (s) => s.status === 'CANCELLED' && s.deposit?.txHash && !s.refund && (s.kind !== 'plan' || s.refundXlm),
+  );
   for (const s of owed) await refundSnipe(s);
 }
 
@@ -118,6 +122,7 @@ export async function tick() {
   try {
     await reconcileDeposits();
     await checkSnipes();
+    await runPlans();
     await settlePending();
     await retryRefunds();
     await settleRefunds();

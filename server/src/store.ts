@@ -114,3 +114,21 @@ export function transitionSnipe(
     return all[idx];
   });
 }
+
+// Starts a plan's next month in one write: the child snipe is added and the
+// plan's month counter moves on together, or neither happens. A second caller
+// that read the same counter (worker vs. the demo button) gets undefined.
+export function claimPlanMonth(planId: string, expectedCycle: number, child: Snipe, planPatch: Partial<Omit<Snipe, 'id'>>) {
+  return serialize(async () => {
+    const all = await load();
+    const idx = all.findIndex((s) => s.id === planId);
+    const plan = all[idx];
+    if (!plan || plan.status !== 'WATCHING' || plan.plan?.cycle !== expectedCycle) return undefined;
+    if (all.some((s) => s.id === child.id)) return undefined;
+    all[idx] = { ...plan, ...planPatch };
+    all.push(child);
+    await save(all);
+    emit(plan, all[idx]);
+    return child;
+  });
+}

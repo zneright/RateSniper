@@ -100,3 +100,24 @@ export const authToken = (transaction: string) =>
 
 export type SnipeEdit = Partial<Pick<Snipe, 'targetRate' | 'recipient'>> & { sendBy?: string | null; floorRate?: number | null };
 export const editSnipe = (id: string, patch: SnipeEdit) => api<Snipe>(`/api/snipes/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+
+export const startNextMonth = (id: string) =>
+  api<{ plan: Snipe; started: Snipe | null }>(`/api/snipes/${id}/next-month`, { method: 'POST', timeoutMs: 30_000 });
+
+export interface PublicReceipt {
+  id: string;
+  pair: Pair;
+  amount: number;
+  targetRate: number;
+  executedRate?: number;
+  createdRate?: number;
+  triggerReason: 'target' | 'deadline' | 'stop-loss';
+  demo: boolean;
+  funded: boolean;
+  month?: number;
+  createdAt: string;
+  executedAt?: string;
+  recipient: { kind: 'stellar' | 'bank'; label: string; name?: string };
+  payout: { asset: string; amount: string; provider: 'fystack' | 'stellar-testnet'; txHash?: string; explorerUrl?: string };
+}
+export const getReceipt = (id: string) => api<PublicReceipt>(`/api/receipts/${encodeURIComponent(id)}`);

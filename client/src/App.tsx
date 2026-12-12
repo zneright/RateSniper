@@ -3,7 +3,7 @@ import { AccountCard } from './components/AccountCard';
 import { LogoLoader } from './components/Logo';
 import { Shell } from './components/Shell';
 import { useBalances } from './hooks/useBalances';
-import { useHashView, type View } from './hooks/useHashView';
+import { receiptId, useHashView, type View } from './hooks/useHashView';
 import { useHealth } from './hooks/useHealth';
 import { useRates } from './hooks/useRates';
 import { useSession } from './hooks/useSession';
@@ -15,9 +15,17 @@ import { Snipes } from './views/Snipes';
 import { Vault } from './views/Vault';
 
 const Landing = lazy(() => import('./landing/Landing'));
+const Receipt = lazy(() => import('./views/Receipt'));
 
 export default function App() {
   const [view, go] = useHashView();
+  if (view === 'receipt') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <Receipt id={receiptId() ?? ''} onOpenApp={() => go('home')} />
+      </Suspense>
+    );
+  }
   if (view === 'home') {
     return (
       <Suspense
@@ -35,7 +43,7 @@ export default function App() {
 }
 
 // the app proper; its hooks (wallet, polling) only run once someone opens it
-function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => void }) {
+function AppShell({ view, go }: { view: Exclude<View, 'home' | 'receipt'>; go: (v: View) => void }) {
   useEffect(() => {
     document.title = 'RateSniper';
   }, []);
@@ -60,9 +68,9 @@ function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => 
   );
   // no wallet yet: snipes go under a shared guest owner so the demo still works
   const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signXdr : undefined, gate);
-  const { snipes, create, simulate, cancel, fund, edit, pending } = snipeState;
+  const { snipes, create, simulate, cancel, fund, edit, nextMonth, pending } = snipeState;
 
-  const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
+  const watchingCount = snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').length;
 
   return (
     <Shell
@@ -113,6 +121,7 @@ function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => 
             error={snipeState.error}
             onRetry={snipeState.retry}
             onEdit={edit}
+            onNextMonth={nextMonth}
             pending={pending}
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}
