@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cx } from './ui';
 
@@ -80,8 +81,8 @@ function Toast({ item, onClose }: { item: ToastItem; onClose: (id: number) => vo
         )}
       />
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium">{item.title}</p>
-        {item.body && <p className="mt-0.5 text-[13px] break-words text-muted">{item.body}</p>}
+        <p className="text-[13px] font-medium">{t(item.title)}</p>
+        {item.body && <p className="mt-0.5 text-[13px] break-words text-muted">{t(item.body)}</p>}
         {item.link && (
           <a
             href={item.link.href}
@@ -89,7 +90,7 @@ function Toast({ item, onClose }: { item: ToastItem; onClose: (id: number) => vo
             rel="noreferrer"
             className="mt-1 inline-block text-[13px] text-fg underline-offset-2 hover:underline"
           >
-            {item.link.label} ↗
+            {t(item.link.label)} ↗
           </a>
         )}
       </div>

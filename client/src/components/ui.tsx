@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { t } from '../i18n';
 import type { SnipeStatus } from '../lib/types';
 
 function cx(...parts: Array<string | false | null | undefined>) {
@@ -58,6 +59,9 @@ export function Card({ className, children }: { className?: string; children: Re
   );
 }
 
+// shared labels pass through t(), so a plain English string here is translated automatically
+const tr = (v: ReactNode) => (typeof v === 'string' ? t(v) : v);
+
 export function CardHeader({
   title,
   description,
@@ -70,8 +74,8 @@ export function CardHeader({
   return (
     <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
       <div>
-        <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
-        {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
+        <h2 className="text-[15px] font-semibold tracking-tight">{t(title)}</h2>
+        {description && <p className="mt-0.5 text-[13px] text-muted">{tr(description)}</p>}
       </div>
       {action}
     </header>
@@ -108,7 +112,7 @@ export function StatusBadge({ status }: { status: SnipeStatus }) {
     >
       {status !== 'EXECUTING' && <span className={cx('size-1.5 rounded-full bg-current', status === 'WATCHING' && 'animate-pulse')} />}
       {status === 'EXECUTING' && <Spinner className="size-2.5" />}
-      {STATUS_LABEL[status]}
+      {t(STATUS_LABEL[status])}
     </span>
   );
 }
@@ -129,13 +133,13 @@ export function Field({
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-[13px] font-medium text-fg/80">
-        {label}
+        {t(label)}
       </label>
       {children}
       {error ? (
-        <p className="text-xs text-negative">{error}</p>
+        <p className="text-xs text-negative">{t(error)}</p>
       ) : (
-        hint && <p className="text-xs text-faint">{hint}</p>
+        hint && <p className="text-xs text-faint">{tr(hint)}</p>
       )}
     </div>
   );
@@ -187,7 +191,7 @@ export function Segmented<T extends string>({
             o.value === value ? 'bg-surface text-fg shadow-[0_1px_3px_rgba(12,35,64,0.12)]' : 'text-muted hover:text-fg',
           )}
         >
-          {o.label}
+          {t(o.label)}
         </button>
       ))}
     </div>

@@ -87,8 +87,8 @@ export interface TelegramStatus {
 }
 
 export const getTelegram = (owner: string) => api<TelegramStatus>(`/api/telegram?owner=${encodeURIComponent(owner)}`);
-export const linkTelegram = (owner: string) =>
-  api<{ code: string; url: string; expiresInMin: number }>('/api/telegram/link', { method: 'POST', body: JSON.stringify({ owner }) });
+export const linkTelegram = (owner: string, lang = 'en') =>
+  api<{ code: string; url: string; expiresInMin: number }>('/api/telegram/link', { method: 'POST', body: JSON.stringify({ owner, lang }) });
 export const testTelegram = (owner: string) => api<{ ok: true }>('/api/telegram/test', { method: 'POST', body: JSON.stringify({ owner }) });
 export const unlinkTelegram = (owner: string) =>
   api<{ removed: boolean }>(`/api/telegram?owner=${encodeURIComponent(owner)}`, { method: 'DELETE' });

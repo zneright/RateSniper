@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { RateChart } from '../components/RateChart';
 import { Button, Card, CardHeader, Segmented } from '../components/ui';
 import { useRateHistory } from '../hooks/useRateHistory';
+import { t } from '../i18n';
 import { PAIRS } from '../lib/pairs';
 import { formatAmount, formatPct, formatRate, savingsOf } from '../lib/format';
 import { explorerContractUrl } from '../lib/stellar';
@@ -46,7 +47,7 @@ export function Vault({
     .map((s) => s.targetRate)
     .sort((a, b) => Math.abs(a - (chartRate ?? a)) - Math.abs(b - (chartRate ?? b)))
     .slice(0, 3)
-    .map((value, i) => ({ value, label: 'Snipe', active: i === 0 }));
+    .map((value, i) => ({ value, label: t('Snipe'), active: i === 0 }));
 
   // what waiting earned, per local currency, across every executed snipe
   const saved = new Map<string, number>();
@@ -69,15 +70,15 @@ export function Vault({
           <CardHeader title="Activity" />
           <div className="flex-1 divide-y divide-line">
             <Stat
-              label="Watching"
+              label={t('Watching')}
               value={count(watching.length)}
-              sub={held > 0 ? `${formatAmount(locked)} USDC · ${formatAmount(held)} XLM held` : `${formatAmount(locked)} USDC queued`}
+              sub={held > 0 ? t('{usdc} USDC · {xlm} XLM held', { usdc: formatAmount(locked), xlm: formatAmount(held) }) : t('{usdc} USDC queued', { usdc: formatAmount(locked) })}
             />
-            <Stat label="Paid out" value={count(executed.length)} sub={`${formatAmount(sent)} USDC sent`} />
+            <Stat label={t('Paid out')} value={count(executed.length)} sub={t('{usdc} USDC sent', { usdc: formatAmount(sent) })} />
             <Stat
-              label="Saved by waiting"
+              label={t('Saved by waiting')}
               value={savedText || '—'}
-              sub={savedText ? 'vs the rate when each snipe was set' : 'Shows once a snipe pays out'}
+              sub={savedText ? t('vs the rate when each snipe was set') : t('Shows once a snipe pays out')}
             />
           </div>
         </Card>
@@ -88,11 +89,11 @@ export function Vault({
       <Card>
         <header className="flex flex-col gap-3 border-b border-line px-5 py-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold tracking-tight">Price history</h2>
+            <h2 className="text-[15px] font-semibold tracking-tight">{t('Price history')}</h2>
             <p className="mt-0.5 text-[13px] text-muted">
               {chartTargets.length
-                ? 'Dashed lines are your watching snipes. One fires when the price reaches it.'
-                : 'Reflector oracle rounds, one every 5 minutes.'}
+                ? t('Dashed lines are your watching snipes. One fires when the price reaches it.')
+                : t('Reflector oracle rounds, one every 5 minutes.')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -131,7 +132,7 @@ export function Vault({
           description="Live from the Reflector oracle. A snipe fires once its pair reaches the target."
           action={
             <Button size="sm" variant="primary" onClick={onNewSnipe}>
-              New snipe
+              {t('New snipe')}
             </Button>
           }
         />
@@ -167,10 +168,10 @@ export function Vault({
                   </p>
                   <p className="num text-[12px] text-muted">
                     {gap === undefined ? (
-                      'No snipes'
+                      t('No snipes')
                     ) : (
                       <>
-                        {targets.length} watching · <span className={gap <= 0 ? 'text-positive' : ''}>{formatPct(gap)} to target</span>
+                        {t('{n} watching', { n: targets.length })} · <span className={gap <= 0 ? 'text-positive' : ''}>{t('{pct} to target', { pct: formatPct(gap) })}</span>
                       </>
                     )}
                   </p>
@@ -188,8 +189,8 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: string;
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[28px] font-bold tracking-tight">{title}</h1>
-        {sub && <p className="mt-1 text-[14px] text-muted">{sub}</p>}
+        <h1 className="text-[28px] font-bold tracking-tight">{t(title)}</h1>
+        {sub && <p className="mt-1 text-[14px] text-muted">{t(sub)}</p>}
       </div>
       {action}
     </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
 import type { Wallet } from '../hooks/useWallet';
 import { formatAmount, shortAddress } from '../lib/format';
 import { explorerAccountUrl, fundWithFriendbot, type AccountBalances } from '../lib/stellar';
@@ -79,7 +80,7 @@ export function AccountCard({
           ) : wallet.address ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[13px] text-white/70">{wallet.user?.email ?? 'Your wallet'}</p>
+                <p className="text-[13px] text-white/70">{wallet.user?.email ?? t('Your wallet')}</p>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[12px]" title={wallet.address}>
                     {shortAddress(wallet.address, 5)}
@@ -96,14 +97,14 @@ export function AccountCard({
               </div>
               <p className="num mt-2 text-[13px] text-white/70">
                 {firstLoad
-                  ? 'Loading balances…'
+                  ? t('Loading balances…')
                   : usdc
                     ? `${xlm} XLM`
                     : needsFunding
-                      ? 'Not on testnet yet. Fund it to get started.'
+                      ? t('Not on testnet yet. Fund it to get started.')
                       : needsTrustline
-                        ? 'No USDC trustline yet'
-                        : 'Testnet balance'}
+                        ? t('No USDC trustline yet')
+                        : t('Testnet balance')}
               </p>
 
               <div className="mt-6 flex flex-wrap gap-5 sm:gap-7">
@@ -122,21 +123,21 @@ export function AccountCard({
             </div>
           ) : (
             <SignedOut
-              title="Get a Stellar wallet in one step"
-              body="Sign in with email or Google. No seed phrase, no extension. You can still try snipes without it."
+              title={t('Get a Stellar wallet in one step')}
+              body={t('Sign in with email or Google. No seed phrase, no extension. You can still try snipes without it.')}
               action={
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={wallet.signIn}
                     className="h-10 rounded-full bg-white px-5 text-sm font-medium text-navy hover:bg-mist"
                   >
-                    Sign in
+                    {t('Sign in')}
                   </button>
                   <button
                     onClick={onNewSnipe}
                     className="h-10 rounded-full border border-white/30 px-5 text-sm font-medium text-white hover:bg-white/10"
                   >
-                    Try a demo snipe
+                    {t('Try a demo snipe')}
                   </button>
                 </div>
               }
@@ -178,7 +179,7 @@ function QuickAction({
   const inner = (
     <>
       <span className={circle}>{busy ? <Spinner /> : <Icon name={icon} />}</span>
-      <span className="text-[12px] font-medium text-white/85">{label}</span>
+      <span className="text-[12px] font-medium text-white/85">{t(label)}</span>
     </>
   );
   const cls = 'group flex w-14 flex-col items-center gap-1.5 disabled:opacity-60';
@@ -209,7 +210,7 @@ function SignedOut({
 }) {
   return (
     <div className="py-2">
-      <p className="text-[13px] text-white/70">Your wallet</p>
+      <p className="text-[13px] text-white/70">{t('Your wallet')}</p>
       <h2 className="mt-3 max-w-md text-[26px] leading-tight font-semibold tracking-tight">{title}</h2>
       <p className="mt-2 max-w-md text-[14px] leading-relaxed text-white/75">{body}</p>
       {action && <div className="mt-5">{action}</div>}
@@ -251,7 +252,7 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
   if (deviceAuthorization === 'enclave' && !error) {
     return (
       <Notice tone="muted" title="Setting up this browser…">
-        Bringing your wallet over from your login. This takes a few seconds.
+        {t('Bringing your wallet over from your login. This takes a few seconds.')}
       </Notice>
     );
   }
@@ -261,9 +262,9 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
       <Notice tone="warn" title="Couldn't set up this browser">
         {wallet.backedUp
           ? error
-          : 'This wallet was made before backups were on. Open RateSniper once in the browser you first signed in with, and it will back itself up. Then this browser works too.'}
+          : t('This wallet was made before backups were on. Open RateSniper once in the browser you first signed in with, and it will back itself up. Then this browser works too.')}
         <Button size="sm" className="mt-3" loading={wallet.authorizingDevice} onClick={restore}>
-          Try again
+          {t('Try again')}
         </Button>
       </Notice>
     );
@@ -272,9 +273,9 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
   if (deviceAuthorization === 'enclave-needs-login') {
     return (
       <Notice tone="warn" title="Sign in again to use this browser">
-        Your session here is older than the backup, so it can't unlock the wallet. A fresh sign-in fixes it.
+        {t("Your session here is older than the backup, so it can't unlock the wallet. A fresh sign-in fixes it.")}
         <Button size="sm" className="mt-3" onClick={() => void wallet.signInAgain()}>
-          Sign in again
+          {t('Sign in again')}
         </Button>
       </Notice>
     );
@@ -283,8 +284,8 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
   return (
     <Notice tone="warn" title="This browser can't sign for your wallet yet">
       {wallet.hasPasskey
-        ? 'Use the passkey you added to bring your wallet key to this browser.'
-        : 'Your wallet key lives in the browser you first signed in with. Make deposits from that browser. Balances still show here.'}
+        ? t('Use the passkey you added to bring your wallet key to this browser.')
+        : t('Your wallet key lives in the browser you first signed in with. Make deposits from that browser. Balances still show here.')}
       {wallet.hasPasskey && (
         <Button
           size="sm"
@@ -299,7 +300,7 @@ function DeviceNotice({ wallet }: { wallet: Wallet }) {
             }
           }}
         >
-          Use my passkey
+          {t('Use my passkey')}
         </Button>
       )}
     </Notice>
@@ -312,7 +313,7 @@ function Notice({ tone, title, children }: { tone: 'warn' | 'muted'; title: stri
     <div className={`rounded-xl border px-4 py-3 text-[13px] ${box}`}>
       <p className={`flex items-center gap-2 font-medium ${tone === 'warn' ? 'text-warn' : 'text-fg'}`}>
         {tone === 'muted' && <Spinner />}
-        {title}
+        {t(title)}
       </p>
       <div className="mt-1 text-muted">{children}</div>
     </div>

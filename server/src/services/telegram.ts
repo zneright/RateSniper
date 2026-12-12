@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
+import { asLang, tl, type Lang } from '../i18n.js';
 
 const { botToken, apiBase, linksFile } = config.telegram;
 const CODE_TTL_MS = 15 * 60_000;
@@ -10,11 +11,12 @@ interface Link {
   chatId: number;
   name?: string;
   linkedAt: string;
+  lang?: Lang;
 }
 
 interface State {
   links: Record<string, Link>;
-  codes: Record<string, { owner: string; expires: number }>;
+  codes: Record<string, { owner: string; expires: number; lang?: Lang }>;
   offset: number;
 }
 
@@ -64,12 +66,12 @@ export async function linkStatus(owner: string) {
 }
 
 // A one-time code the user carries into the bot via its /start deep link.
-export async function createLinkCode(owner: string) {
+export async function createLinkCode(owner: string, lang?: unknown) {
   await load();
   const now = Date.now();
   for (const [c, v] of Object.entries(state.codes)) if (v.expires < now || v.owner === owner) delete state.codes[c];
   const code = randomBytes(9).toString('base64url');
-  state.codes[code] = { owner, expires: now + CODE_TTL_MS };
+  state.codes[code] = { owner, expires: now + CODE_TTL_MS, lang: asLang(lang) };
   await persist();
   return { code, url: botUsername ? `https://t.me/${botUsername}?start=${code}` : null, expiresInMin: CODE_TTL_MS / 60_000 };
 }
@@ -82,13 +84,14 @@ export async function unlink(owner: string) {
   return true;
 }
 
-export async function notifyOwner(owner: string, html: string) {
+// message: the text, or a builder that gets the language this wallet linked with
+export async function notifyOwner(owner: string, message: string | ((lang: Lang) => string)) {
   if (!telegramEnabled()) return false;
   await load();
   const link = state.links[owner];
   if (!link) return false;
   try {
-    await sendMessage(link.chatId, html);
+    await sendMessage(link.chatId, typeof message === 'string' ? message : message(link.lang ?? 'en'));
     return true;
   } catch (err) {
     const msg = (err as Error).message;
@@ -122,11 +125,12 @@ async function handle(update: Update) {
       chatId,
       name: msg.from?.username ? `@${msg.from.username}` : msg.from?.first_name,
       linkedAt: new Date().toISOString(),
+      lang: entry.lang ?? 'en',
     };
     await persist();
     await sendMessage(
       chatId,
-      `Connected to wallet <code>${short(entry.owner)}</code>. You'll get a message here when a snipe fires, is refunded or fails.\n\nSend /stop to turn alerts off.`,
+      tl(entry.lang ?? 'en', "Connected to wallet {wallet}. You'll get a message here when a snipe fires, is refunded or fails.\n\nSend /stop to turn alerts off.", { wallet: `<code>${short(entry.owner)}</code>` }),
     );
     return;
   }

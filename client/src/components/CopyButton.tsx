@@ -1,3 +1,4 @@
+import { t as tx } from '../i18n';
 import { useEffect, useState } from 'react';
 import { cx } from './ui';
 
@@ -51,7 +52,7 @@ export function CopyButton({
           </g>
         )}
       </svg>
-      {copied ? 'Copied' : label}
+      {copied ? tx('Copied') : tx(label)}
     </button>
   );
 }

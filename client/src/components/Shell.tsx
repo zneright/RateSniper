@@ -8,7 +8,9 @@ import { PAIRS } from '../lib/pairs';
 import type { RateMap } from '../lib/types';
 import { Icon, type IconName } from './Icon';
 import { Logo } from './Logo';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
+import { t } from '../i18n';
 import { Button, Spinner, cx } from './ui';
 
 type AppView = Exclude<View, 'home'>;
@@ -17,6 +19,7 @@ const NAV: Array<{ id: AppView; label: string; icon: IconName }> = [
   { id: 'vault', label: 'Home', icon: 'home' },
   { id: 'new', label: 'New snipe', icon: 'plus' },
   { id: 'snipes', label: 'Snipes', icon: 'target' },
+  // labels are translated where they render
 ];
 
 const FEED: Record<FeedStatus, { dot: string; label: string }> = {
@@ -66,7 +69,7 @@ export function Shell({
         </nav>
 
         <div className="mt-8 px-6">
-          <p className="text-[12px] font-medium text-faint">Markets</p>
+          <p className="text-[12px] font-medium text-faint">{t('Markets')}</p>
           <ul className="mt-2 space-y-1">
             {PAIRS.map((p) => {
               const r = rates[p.id];
@@ -84,6 +87,7 @@ export function Shell({
         </div>
 
         <div className="mt-auto border-t border-line p-4">
+          <LanguageSwitcher className="-ml-2 mb-3" />
           <WalletBlock wallet={wallet} />
           <ServerLine status={apiStatus} />
         </div>
@@ -96,6 +100,7 @@ export function Shell({
             <Logo />
           </button>
           <div className="flex items-center gap-1">
+            <LanguageSwitcher compact />
             <ThemeToggle />
             <WalletButton wallet={wallet} />
           </div>
@@ -109,14 +114,14 @@ export function Shell({
           ))}
           <span className="flex shrink-0 items-center gap-1.5 text-muted">
             <span className={cx('size-1.5 rounded-full', FEED[feed].dot)} />
-            {oracleTime ? formatTime(oracleTime) : FEED[feed].label}
+            {oracleTime ? formatTime(oracleTime) : t(FEED[feed].label)}
           </span>
         </div>
       </header>
 
       {apiStatus === 'offline' && (
         <div className="border-b border-negative/20 bg-negative/[0.06] px-4 py-2.5 text-[13px] text-negative sm:px-8">
-          Can't reach the RateSniper server. Rates and snipes will update again once it's back.
+          {t("Can't reach the RateSniper server. Rates and snipes will update again once it's back.")}
         </div>
       )}
 
@@ -135,7 +140,7 @@ export function Shell({
             className={cx('relative flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium', view === n.id ? 'text-accent' : 'text-faint')}
           >
             <Icon name={n.icon} className="size-[22px]" />
-            {n.label}
+            {t(n.label)}
             {n.id === 'snipes' && watchingCount > 0 && (
               <span className="num absolute top-1.5 left-1/2 ml-2 rounded-full bg-accent px-1.5 text-[10px] leading-4 text-white">{watchingCount}</span>
             )}
@@ -156,7 +161,7 @@ function NavItem({ item, active, count, onClick }: { item: (typeof NAV)[number];
       )}
     >
       <Icon name={item.icon} />
-      {item.label}
+      {t(item.label)}
       {count > 0 && <span className="num ml-auto rounded-full bg-accent px-2 text-[11px] leading-5 text-white">{count}</span>}
     </button>
   );
@@ -167,7 +172,7 @@ function FeedLine({ feed, oracleTime }: { feed: FeedStatus; oracleTime: string |
   return (
     <p className="mt-3 flex items-center gap-2 text-[12px] text-muted">
       {feed === 'loading' ? <Spinner className="size-2.5" /> : <span className={cx('size-1.5 rounded-full', f.dot)} />}
-      {f.label}
+      {t(f.label)}
       {oracleTime && <span className="num ml-auto text-faint">{formatTime(oracleTime)}</span>}
     </p>
   );
@@ -178,7 +183,7 @@ function ServerLine({ status }: { status: ApiStatus }) {
   return (
     <p className="mt-3 flex items-center gap-2 text-[12px] text-muted">
       <span className={cx('size-1.5 rounded-full', status === 'offline' ? 'bg-negative' : 'bg-faint')} />
-      {status === 'offline' ? 'Server offline' : 'Checking server'}
+      {status === 'offline' ? t('Server offline') : t('Checking server')}
     </p>
   );
 }
@@ -191,20 +196,20 @@ function WalletBlock({ wallet }: { wallet: Wallet }) {
           <Icon name="wallet" className="size-[18px]" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">{wallet.user?.email ?? 'Your wallet'}</p>
+          <p className="truncate text-[13px] font-medium">{wallet.user?.email ?? t('Your wallet')}</p>
           <p className="font-mono text-[12px] text-muted" title={wallet.address}>
             {shortAddress(wallet.address)}
           </p>
         </div>
         <button onClick={wallet.signOut} className="text-[12px] text-muted hover:text-fg">
-          Sign out
+          {t('Sign out')}
         </button>
       </div>
     );
   }
   return (
     <div>
-      <p className="text-[13px] text-muted">Sign in to fund snipes from your own wallet.</p>
+      <p className="text-[13px] text-muted">{t('Sign in to fund snipes from your own wallet.')}</p>
       <div className="mt-3">
         <WalletButton wallet={wallet} full />
       </div>
@@ -217,13 +222,13 @@ function WalletButton({ wallet, full }: { wallet: Wallet; full?: boolean }) {
   if (!wallet.configured) {
     return (
       <Button size="sm" variant="primary" disabled className={width} title="Set VITE_CAVOS_APP_ID in client/.env">
-        Sign in
+        {t('Sign in')}
       </Button>
     );
   }
   if (wallet.address) {
     return (
-      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px]" title="Sign out">
+      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px]" title={t('Sign out')}>
         <span className="size-1.5 rounded-full bg-positive" />
         {shortAddress(wallet.address)}
       </button>
@@ -232,13 +237,13 @@ function WalletButton({ wallet, full }: { wallet: Wallet; full?: boolean }) {
   if (wallet.connecting) {
     return (
       <span className="inline-flex h-8 items-center gap-2 px-2 text-xs text-muted">
-        <Spinner /> Connecting
+        <Spinner /> {t('Connecting')}
       </span>
     );
   }
   return (
     <Button size="sm" variant="primary" className={width} onClick={wallet.signIn}>
-      Sign in
+      {t('Sign in')}
     </Button>
   );
 }

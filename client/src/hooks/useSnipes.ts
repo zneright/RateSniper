@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { useToast } from '../components/Toast';
 import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
@@ -20,7 +21,7 @@ function paidLine(s: Snipe) {
   const sent = Number.isFinite(amount) ? `${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${p.asset}` : p.asset;
   const sv = savingsOf(s);
   const extra = sv && sv.value !== undefined ? ` ${formatSavings(sv)}.` : '';
-  return `${s.pair} at ${formatRate(s.pair, s.executedRate)}. Sent ${sent} via ${PROVIDER[p.provider]}.${extra}`;
+  return t('{pair} at {rate}. Sent {sent} via {provider}.', { pair: s.pair, rate: formatRate(s.pair, s.executedRate), sent, provider: PROVIDER[p.provider] }) + extra;
 }
 
 // The server owns snipes. We poll so executions done by the background worker
@@ -62,7 +63,7 @@ export function useSnipes(
         const [wasStatus, wasPayout] = before.split(':');
 
         if (s.status === 'ALERTED') {
-          toast({ tone: 'ok', title: `Rate alert: ${s.pair} hit ${formatRate(s.pair, s.executedRate)}`, body: `At or above your ${formatRate(s.pair, s.targetRate)} target.` });
+          toast({ tone: 'ok', title: t('Rate alert: {pair} hit {rate}', { pair: s.pair, rate: formatRate(s.pair, s.executedRate) }), body: t('At or above your {rate} target.', { rate: formatRate(s.pair, s.targetRate) }) });
         } else if (s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS') {
           toast({
             tone: 'ok',
@@ -82,12 +83,12 @@ export function useSnipes(
         } else if (s.status === 'FAILED') {
           toast({ tone: 'error', title: 'Payout failed', body: s.error });
         } else if (s.status === 'WATCHING' && wasStatus === 'AWAITING_DEPOSIT') {
-          toast({ tone: 'ok', title: 'Deposit confirmed', body: `${s.pair} snipe is live.` });
+          toast({ tone: 'ok', title: 'Deposit confirmed', body: t('{pair} snipe is live.', { pair: s.pair }) });
         } else if (s.status === 'CANCELLED' && s.refund?.status === 'SUCCESS') {
           toast({
             tone: 'ok',
             title: 'Refund sent',
-            body: `${xlm(s.refund.amount)} is back in your wallet.`,
+            body: t('{amount} is back in your wallet.', { amount: xlm(s.refund.amount) }),
             link: s.refund.explorerUrl ? { href: s.refund.explorerUrl, label: 'View transaction' } : undefined,
           });
         } else if (s.status === 'CANCELLED' && wasStatus === 'AWAITING_DEPOSIT') {
@@ -151,7 +152,7 @@ export function useSnipes(
         toast({
           tone: 'ok',
           title: 'Deposit confirmed, snipe is live',
-          body: `${xlm(live.deposit!.amount)} is in the vault. Watching ${live.pair} for ${formatRate(live.pair, live.targetRate)}.`,
+          body: t('{amount} is in the vault. Watching {pair} for {rate}.', { amount: xlm(live.deposit!.amount), pair: live.pair, rate: formatRate(live.pair, live.targetRate) }),
           link: live.deposit?.explorerUrl ? { href: live.deposit.explorerUrl, label: 'View deposit' } : undefined,
         });
       } catch (err) {
@@ -170,7 +171,7 @@ export function useSnipes(
       setPending(planId);
       try {
         const { started } = await startNextMonth(planId);
-        if (started) toast({ tone: 'ok', title: `Month ${started.month} started`, body: `Watching ${started.pair} for ${formatRate(started.pair, started.targetRate)}.` });
+        if (started) toast({ tone: 'ok', title: t('Month {m} started', { m: started.month ?? '' }), body: t('Watching {pair} for {rate}.', { pair: started.pair, rate: formatRate(started.pair, started.targetRate) }) });
       } catch (err) {
         toast({ tone: 'error', title: "Couldn't start the next month", body: errText(err) });
       } finally {
@@ -186,7 +187,7 @@ export function useSnipes(
     async (id: string, patch: SnipeEdit) => {
       const updated = await editSnipe(id, patch);
       upsert(updated);
-      toast({ tone: 'ok', title: 'Snipe updated', body: `Now watching ${updated.pair} for ${formatRate(updated.pair, updated.targetRate)}.` });
+      toast({ tone: 'ok', title: 'Snipe updated', body: t('Now watching {pair} for {rate}.', { pair: updated.pair, rate: formatRate(updated.pair, updated.targetRate) }) });
     },
     [toast],
   );
@@ -199,7 +200,7 @@ export function useSnipes(
         toast({ tone: 'ok', title: 'Monthly plan is live', body: 'Month 1 has started. It shows up under your snipes.' });
         refresh();
       } else if (snipe.kind === 'alert') {
-        toast({ tone: 'ok', title: 'Alert set', body: `We'll tell you when ${snipe.pair} reaches ${formatRate(snipe.pair, snipe.targetRate)}.` });
+        toast({ tone: 'ok', title: 'Alert set', body: t("We'll tell you when {pair} reaches {rate}.", { pair: snipe.pair, rate: formatRate(snipe.pair, snipe.targetRate) }) });
       } else if (snipe.status === 'AWAITING_DEPOSIT') {
         // not awaited: the form moves on to the list, where the row shows the deposit going through
         void fund(snipe.id);
@@ -207,7 +208,7 @@ export function useSnipes(
         toast({
           tone: 'ok',
           title: 'Demo snipe is live',
-          body: `Watching ${snipe.pair} for ${formatRate(snipe.pair, snipe.targetRate)}. Sign in to fund snipes with your own wallet.`,
+          body: t('Watching {pair} for {rate}.', { pair: snipe.pair, rate: formatRate(snipe.pair, snipe.targetRate) }) + ' ' + t('Sign in to fund snipes with your own wallet.'),
         });
       }
       return snipe;
@@ -224,7 +225,7 @@ export function useSnipes(
         const updated = await simulateSnipe(id);
         upsert(updated);
         if (updated.status === 'ALERTED') {
-          toast({ tone: 'ok', title: `Rate alert: ${updated.pair} hit ${formatRate(updated.pair, updated.executedRate)}`, body: 'This is what you get when the real rate gets there.' });
+          toast({ tone: 'ok', title: t('Rate alert: {pair} hit {rate}', { pair: updated.pair, rate: formatRate(updated.pair, updated.executedRate) }), body: 'This is what you get when the real rate gets there.' });
         }
         return updated;
       } finally {
@@ -248,12 +249,12 @@ export function useSnipes(
             ? {
                 tone: 'ok',
                 title: 'Cancelled and refunded',
-                body: `${xlm(r.amount)} is back in your wallet.`,
+                body: t('{amount} is back in your wallet.', { amount: xlm(r.amount) }),
                 link: r.explorerUrl ? { href: r.explorerUrl, label: 'View refund' } : undefined,
               }
             : updated.deposit?.txHash
               ? { title: 'Cancelled, refund on its way', body: r?.note ?? updated.error }
-              : { title: 'Snipe cancelled', body: `${updated.pair} at ${formatRate(updated.pair, updated.targetRate)} won't be sent.` },
+              : { title: 'Snipe cancelled', body: t("{pair} at {rate} won't be sent.", { pair: updated.pair, rate: formatRate(updated.pair, updated.targetRate) }) },
         );
       } catch (err) {
         toast({ tone: 'error', title: "Couldn't cancel", body: errText(err) });

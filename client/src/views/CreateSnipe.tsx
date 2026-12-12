@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { getLang, t } from '../i18n';
 import { RateChart } from '../components/RateChart';
 import { Icon } from '../components/Icon';
 import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../components/ui';
@@ -35,7 +36,7 @@ function validate(f: FormState): Errors {
 
   if (!f.amount) e.amount = 'Enter an amount';
   else if (!(amount > 0)) e.amount = 'Amount must be more than 0';
-  else if (amount > MAX_AMOUNT) e.amount = `Max ${MAX_AMOUNT.toLocaleString()} USDC per snipe`;
+  else if (amount > MAX_AMOUNT) e.amount = t('Max {n} USDC per snipe', { n: MAX_AMOUNT.toLocaleString() });
 
   if (!f.target) e.target = 'Enter a target rate';
   else if (!(target > 0)) e.target = 'Rate must be more than 0';
@@ -134,7 +135,7 @@ export function CreateSnipe({
       try {
         await onCreate({ kind: 'alert', pair: form.pair, targetRate: target, amount: 0, recipient: { kind: 'stellar', address: '' } });
       } catch (err) {
-        setSubmitError(err instanceof Error ? err.message : 'Could not set the alert');
+        setSubmitError(err instanceof Error ? err.message : t('Could not set the alert'));
       } finally {
         setSaving(false);
       }
@@ -164,7 +165,7 @@ export function CreateSnipe({
         ...(mode === 'plan' ? { kind: 'plan' as const, months, windowDays } : {}),
       });
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Could not create the snipe');
+      setSubmitError(err instanceof Error ? err.message : t('Could not create the snipe'));
     } finally {
       setSaving(false);
     }
@@ -195,7 +196,7 @@ export function CreateSnipe({
             {mode !== 'alert' && (
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
               <label htmlFor="amount" className="text-[13px] font-medium text-muted">
-                {mode === 'plan' ? 'You send each month' : 'You send'}
+                {mode === 'plan' ? t('You send each month') : t('You send')}
               </label>
               <div className="mt-1 flex items-center gap-3">
                 <input
@@ -216,10 +217,10 @@ export function CreateSnipe({
                 </span>
               </div>
               {show('amount') ? (
-                <p className="mt-1 text-xs text-negative">{show('amount')}</p>
+                <p className="mt-1 text-xs text-negative">{t(show('amount')!)}</p>
               ) : (
                 <p className="mt-1 text-xs text-faint">
-                  {signedIn ? 'You deposit the XLM equivalent from your wallet.' : 'Sign in to fund it from your own wallet.'}
+                  {signedIn ? t('You deposit the XLM equivalent from your wallet.') : t('Sign in to fund it from your own wallet.')}
                 </p>
               )}
             </div>
@@ -231,7 +232,7 @@ export function CreateSnipe({
                   <Icon name="swap" className="size-3.5" />
                 </span>
                 <label htmlFor="target" className="text-[13px] text-muted">
-                  {mode === 'alert' ? 'Alert me when' : 'Send when'} {form.pair} reaches
+                  {mode === 'alert' ? t('Alert me when {pair} reaches', { pair: form.pair }) : t('Send when {pair} reaches', { pair: form.pair })}
                 </label>
                 <div className="relative w-36">
                   <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[13px] text-faint">
@@ -262,27 +263,27 @@ export function CreateSnipe({
               </div>
               <p className="num mt-2 text-xs text-muted sm:pl-10">
                 {show('target') ? (
-                  <span className="text-negative">{show('target')}</span>
+                  <span className="text-negative">{t(show('target')!)}</span>
                 ) : current !== undefined ? (
                   <>
-                    Now {formatRate(form.pair, current)}
-                    {gap !== undefined && <> · {formatPct(gap)} from current</>}
+                    {t('Now {rate}', { rate: formatRate(form.pair, current) })}
+                    {gap !== undefined && <> · {t('{pct} from current', { pct: formatPct(gap) })}</>}
                   </>
                 ) : (
-                  'Waiting for the oracle…'
+                  t('Waiting for the oracle…')
                 )}
               </p>
               {!show('target') && reach && (
                 <p className="mt-1 text-xs text-muted sm:pl-10">
                   <span className={reach.hits > 0 ? 'text-fg' : undefined}>{reachSentence(form.pair, target, reach, range)}</span>{' '}
-                  <span className="text-faint">Past prices only, not a forecast.</span>
+                  <span className="text-faint">{t('Past prices only, not a forecast.')}</span>
                 </p>
               )}
             </div>
 
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
               <label htmlFor="pair" className="text-[13px] font-medium text-muted">
-                {mode === 'alert' ? 'Rate now' : form.kind === 'bank' && info.base === 'USD' ? 'They receive at least' : 'Pair'}
+                {mode === 'alert' ? t('Rate now') : form.kind === 'bank' && info.base === 'USD' ? t('They receive at least') : t('Pair')}
               </label>
               <div className="mt-1 flex items-center gap-3">
                 <p className="num min-w-0 flex-1 truncate text-[30px] font-semibold tracking-tight">
@@ -328,20 +329,20 @@ export function CreateSnipe({
               <Field
                 label="Schedule"
                 htmlFor="months"
-                hint={`Each month watches for ${windowDays} day${windowDays === 1 ? '' : 's'}, then sends at the market rate.`}
+                hint={t('Each month watches for {n} days, then sends at the market rate.', { n: windowDays })}
               >
                 <div className="grid grid-cols-2 gap-2">
                   <Select id="months" value={months} onChange={(e) => setMonths(Number(e.target.value))} aria-label="Months">
                     {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
                       <option key={n} value={n}>
-                        {n} months
+                        {t('{n} months', { n })}
                       </option>
                     ))}
                   </Select>
-                  <Select value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))} aria-label="Days to watch each month">
+                  <Select value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))} aria-label={t('Days to watch each month')}>
                     {[3, 5, 7, 10, 14, 21, 28].map((n) => (
                       <option key={n} value={n}>
-                        Watch {n} days
+                        {t('Watch {n} days', { n })}
                       </option>
                     ))}
                   </Select>
@@ -365,10 +366,10 @@ export function CreateSnipe({
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {SEND_BY_PRESETS.map((p) => (
                   <Chip key={p.label} onClick={() => set('sendBy', toLocalInput(p.at()))}>
-                    {p.label}
+                    {t(p.label)}
                   </Chip>
                 ))}
-                {form.sendBy && <Chip onClick={() => set('sendBy', '')}>Clear</Chip>}
+                {form.sendBy && <Chip onClick={() => set('sendBy', '')}>{t('Clear')}</Chip>}
               </div>
             </Field>
             )}
@@ -402,7 +403,7 @@ export function CreateSnipe({
                       −{pct}%
                     </Chip>
                   ))}
-                  {form.floor && <Chip onClick={() => set('floor', '')}>Clear</Chip>}
+                  {form.floor && <Chip onClick={() => set('floor', '')}>{t('Clear')}</Chip>}
                 </div>
               )}
             </Field>
@@ -430,7 +431,7 @@ export function CreateSnipe({
               current={current}
               targets={[
                 ...(target > 0 ? [{ value: target, active: true }] : []),
-                ...(floor > 0 ? [{ value: floor, label: 'Stop-loss', floor: true }] : []),
+                ...(floor > 0 ? [{ value: floor, label: t('Stop-loss'), floor: true }] : []),
               ]}
               loading={history.loading}
               error={history.error}
@@ -441,7 +442,7 @@ export function CreateSnipe({
           {mode !== 'alert' && (
           <div className="space-y-4 border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-[15px] font-semibold tracking-tight">Recipient</h3>
+              <h3 className="text-[15px] font-semibold tracking-tight">{t('Recipient')}</h3>
               <Segmented<RecipientKind>
                 value={form.kind}
                 onChange={(v) => set('kind', v)}
@@ -511,14 +512,14 @@ export function CreateSnipe({
             </Row>
             {mode === 'alert' && (
               <Row label="Sends">
-                <span className="font-normal text-muted">Nothing, just a message</span>
+                <span className="font-normal text-muted">{t('Nothing, just a message')}</span>
               </Row>
             )}
             {mode !== 'alert' && <Row label={mode === 'plan' ? 'Each month' : 'You send'}>{amount > 0 ? `${formatAmount(amount)} USDC` : '—'}</Row>}
             {mode === 'plan' && (
               <>
                 <Row label="Schedule">
-                  {months} months · watch {windowDays} days
+                  {t('{n} months', { n: months })} · {t('watch {n} days', { n: windowDays })}
                 </Row>
                 <Row label="Total">{amount > 0 ? `${formatAmount(total)} USDC` : '—'}</Row>
               </>
@@ -533,50 +534,50 @@ export function CreateSnipe({
               <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>
             ) : (
               <Row label="Deposit">
-                <span className="font-normal text-muted">None, demo snipe</span>
+                <span className="font-normal text-muted">{t('None, demo snipe')}</span>
               </Row>
             )}
             {mode === 'send' && form.sendBy && !errors.sendBy && (
-              <Row label="Or send by">{new Date(form.sendBy).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Row>
+              <Row label="Or send by">{new Date(form.sendBy).toLocaleString(getLang() === 'fil' ? 'fil-PH' : getLang(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Row>
             )}
             {mode !== 'alert' && floor > 0 && !errors.floor && (
               <Row label="Stop-loss">
                 ≤ {formatRate(form.pair, floor)}
               </Row>
             )}
-            <Row label="Checked">Every minute</Row>
+            <Row label="Checked">{t('Every minute')}</Row>
           </dl>
           {mode !== 'alert' && floor > 0 && current !== undefined && floor >= current && (
             <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
-              Stop-loss is at or above the current rate, so this will send on the next check.
+              {t('Stop-loss is at or above the current rate, so this will send on the next check.')}
             </p>
           )}
           {gap !== undefined && gap <= 0 && (
             <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
               {mode === 'alert'
-                ? 'The rate is already at this target, so the alert goes off on the next check.'
-                : 'Target is at or below the current rate, so this will fire on the next check.'}
+                ? t('The rate is already at this target, so the alert goes off on the next check.')
+                : t('Target is at or below the current rate, so this will fire on the next check.')}
             </p>
           )}
           <div className="border-t border-line px-5 py-4">
             <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign || (mode === 'alert' && !signedIn)}>
-              {mode === 'alert' ? 'Set alert' : mode === 'plan' ? (signedIn ? 'Create plan and deposit' : 'Create demo plan') : signedIn ? 'Create and deposit' : 'Create demo snipe'}
+              {t(mode === 'alert' ? 'Set alert' : mode === 'plan' ? (signedIn ? 'Create plan and deposit' : 'Create demo plan') : signedIn ? 'Create and deposit' : 'Create demo snipe')}
             </Button>
             {mode === 'alert' && !signedIn && (
-              <p className="mt-3 text-xs text-warn">Sign in first. Alerts belong to your wallet so they can reach your Telegram.</p>
+              <p className="mt-3 text-xs text-warn">{t('Sign in first. Alerts belong to your wallet so they can reach your Telegram.')}</p>
             )}
             {cantSign && (
-              <p className="mt-3 text-xs text-warn">This browser can't sign for your wallet yet. See the note on the Home page.</p>
+              <p className="mt-3 text-xs text-warn">{t("This browser can't sign for your wallet yet. See the note on the Home page.")}</p>
             )}
             {submitError && <p className="mt-3 text-xs text-negative">{submitError}</p>}
             <p className="mt-3 text-xs leading-relaxed text-faint">
               {mode === 'alert'
-                ? 'Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.'
+                ? t('Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.')
                 : mode === 'plan'
-                ? `One deposit covers all ${months} months. Month 1 starts as soon as it lands, then one a month. Cancelling refunds the months that haven't started.`
+                ? t("One deposit covers all {n} months. Month 1 starts as soon as it lands, then one a month. Cancelling refunds the months that haven't started.", { n: months })
                 : signedIn
-                ? 'Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.'
-                : 'Runs on our server, so it still fires if you close this tab. One payout per snipe.'}
+                ? t('Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.')
+                : t('Runs on our server, so it still fires if you close this tab. One payout per snipe.')}
             </p>
           </div>
         </Card>
@@ -630,7 +631,7 @@ function Chip({ onClick, children }: { onClick: () => void; children: ReactNode 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-muted">{label}</dt>
+      <dt className="text-muted">{t(label)}</dt>
       <dd className="num text-right font-medium">{children}</dd>
     </div>
   );

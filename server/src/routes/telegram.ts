@@ -23,7 +23,7 @@ telegramRouter.post('/link', async (req, res) => {
   const owner = await ownerOf(req.body?.owner, req);
   if (!owner) return res.status(401).json(NEEDS_SIGN_IN);
   if (!telegramEnabled()) return res.status(503).json({ error: 'Telegram alerts are not set up on this server' });
-  const out = await createLinkCode(owner);
+  const out = await createLinkCode(owner, req.body?.lang);
   if (!out.url) return res.status(503).json({ error: 'The Telegram bot is still starting, try again in a few seconds' });
   res.json(out);
 });
@@ -31,7 +31,7 @@ telegramRouter.post('/link', async (req, res) => {
 telegramRouter.post('/test', async (req, res) => {
   const owner = await ownerOf(req.body?.owner, req);
   if (!owner) return res.status(401).json(NEEDS_SIGN_IN);
-  const sent = await notifyOwner(owner, testAlert());
+  const sent = await notifyOwner(owner, testAlert);
   if (!sent) return res.status(409).json({ error: 'Telegram isn\'t connected for this wallet' });
   res.json({ ok: true });
 });

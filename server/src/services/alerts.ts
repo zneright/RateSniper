@@ -2,6 +2,7 @@ import { onSnipeChange } from '../store.js';
 import type { Pair, Snipe } from '../types.js';
 import { notifyOwner, telegramEnabled } from './telegram.js';
 import { config } from '../config.js';
+import { tl, type Lang } from '../i18n.js';
 
 const QUOTE: Record<Pair, { prefix: string; decimals: number; perUsd: boolean }> = {
   'USD/PHP': { prefix: '₱', decimals: 3, perUsd: true },
@@ -12,7 +13,7 @@ const QUOTE: Record<Pair, { prefix: string; decimals: number; perUsd: boolean }>
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const rate = (s: Snipe, v?: number) => (v === undefined ? '—' : v.toFixed(QUOTE[s.pair].decimals));
 const usdc = (n: number) => `${n.toFixed(2)} USDC`;
-const link = (url?: string, text = 'View transaction') => (url ? `\n<a href="${esc(url)}">${text}</a>` : '');
+const link = (url: string | undefined, text: string) => (url ? `\n<a href="${esc(url)}">${text}</a>` : '');
 
 function recipient(s: Snipe) {
   const r = s.recipient;
@@ -20,7 +21,7 @@ function recipient(s: Snipe) {
   return `${esc(r.bank)} ••${esc(r.accountNumber.slice(-4))}`;
 }
 
-function savings(s: Snipe) {
+function savings(s: Snipe, L: Lang) {
   const q = QUOTE[s.pair];
   if (!s.createdRate || !s.executedRate) return '';
   const diff = s.executedRate - s.createdRate;
@@ -29,7 +30,7 @@ function savings(s: Snipe) {
   const text = q.perUsd
     ? `${sign}${q.prefix}${Math.abs(diff * s.amount).toFixed(2)}`
     : `${sign}${Math.abs((diff / s.createdRate) * 100).toFixed(2)}%`;
-  return `\n${text} vs the rate when you set it`;
+  return `\n${tl(L, '{amount} vs the rate when you set it', { amount: text })}`;
 }
 
 const HEADLINE = {
@@ -38,76 +39,76 @@ const HEADLINE = {
   'stop-loss': 'Stop-loss hit',
 } as const;
 
-function paid(s: Snipe) {
-  const reason = HEADLINE[s.triggerReason ?? 'target'];
-  const demo = s.triggeredBy === 'demo' ? ' (demo)' : '';
-  const month = s.month ? ` · month ${s.month}` : '';
+function paid(s: Snipe, L: Lang) {
+  const reason = tl(L, HEADLINE[s.triggerReason ?? 'target']);
+  const demo = s.triggeredBy === 'demo' ? tl(L, ' (demo)') : '';
+  const month = s.month ? tl(L, ' · month {n}', { n: s.month }) : '';
   return (
-    `<b>${reason}, payout sent${demo}${month}</b>\n` +
-    `${s.pair} at ${rate(s, s.executedRate)}\n` +
-    `${usdc(s.amount)} to ${recipient(s)}` +
-    savings(s) +
-    link(s.payout?.explorerUrl) +
-    link(`${config.publicAppUrl.replace(/\/$/, '')}/#/r/${s.id}`, 'Receipt to share')
+    `<b>${tl(L, '{reason}, payout sent', { reason })}${demo}${month}</b>\n` +
+    `${tl(L, '{pair} at {rate}', { pair: s.pair, rate: rate(s, s.executedRate) })}\n` +
+    tl(L, '{amount} to {to}', { amount: usdc(s.amount), to: recipient(s) }) +
+    savings(s, L) +
+    link(s.payout?.explorerUrl, tl(L, 'View transaction')) +
+    link(`${config.publicAppUrl.replace(/\/$/, '')}/#/r/${s.id}`, tl(L, 'Receipt to share'))
   );
 }
 
 // Decide from one saved change whether it's worth a message. Each transition only
 // happens once in the store, so nothing here has to remember what it already sent.
-export function alertFor(prev: Snipe, next: Snipe): string | null {
+export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | null {
   const payoutDone = next.status === 'EXECUTED' && next.payout?.status === 'SUCCESS';
   const wasDone = prev.status === 'EXECUTED' && prev.payout?.status === 'SUCCESS';
-  if (payoutDone && !wasDone) return paid(next);
+  if (payoutDone && !wasDone) return paid(next, L);
 
   if (next.status === 'ALERTED' && prev.status !== 'ALERTED') {
     return (
-      `<b>Rate alert: ${next.pair} hit ${rate(next, next.executedRate)}</b>\n` +
-      `That's at or above your ${rate(next, next.targetRate)} target. Open RateSniper if you want to send now.`
+      `<b>${tl(L, 'Rate alert: {pair} hit {rate}', { pair: next.pair, rate: rate(next, next.executedRate) })}</b>\n` +
+      tl(L, "That's at or above your {rate} target. Open RateSniper if you want to send now.", { rate: rate(next, next.targetRate) })
     );
   }
 
   if (next.status === 'FAILED' && prev.status !== 'FAILED') {
-    return `<b>Snipe failed</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? 'Payout could not be sent')}`;
+    return `<b>${tl(L, 'Snipe failed')}</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? tl(L, 'Payout could not be sent'))}`;
   }
 
   if (next.kind === 'plan' && prev.status === 'AWAITING_DEPOSIT' && next.status === 'WATCHING') {
     return (
-      `<b>Monthly plan is live</b>\n${next.plan?.months} months of ${usdc(next.amount)} to ${recipient(next)}. ` +
-      `Each month watches ${next.pair} for ${rate(next, next.targetRate)} for ${next.plan?.windowDays} days, then sends at the market rate.` +
-      link(next.deposit?.explorerUrl, 'Deposit')
+      `<b>${tl(L, 'Monthly plan is live')}</b>\n${tl(L, '{n} months of {amount} to {to}.', { n: next.plan?.months ?? 0, amount: usdc(next.amount), to: recipient(next) })} ` +
+      tl(L, 'Each month watches {pair} for {rate} for {days} days, then sends at the market rate.', { pair: next.pair, rate: rate(next, next.targetRate), days: next.plan?.windowDays ?? 0 }) +
+      link(next.deposit?.explorerUrl, tl(L, 'Deposit'))
     );
   }
   if (next.kind === 'plan' && prev.status === 'WATCHING' && next.status === 'EXECUTED') {
-    return `<b>Monthly plan finished</b>\nAll ${next.plan?.months} months have run.`;
+    return `<b>${tl(L, 'Monthly plan finished')}</b>\n${tl(L, 'All {n} months have run.', { n: next.plan?.months ?? 0 })}`;
   }
 
   if (prev.status === 'AWAITING_DEPOSIT' && next.status === 'WATCHING') {
     return (
-      `<b>Snipe is live</b>\nWatching ${next.pair} for ${rate(next, next.targetRate)} or better. ` +
-      `${usdc(next.amount)} to ${recipient(next)}.` +
-      link(next.deposit?.explorerUrl, 'Deposit')
+      `<b>${tl(L, 'Snipe is live')}</b>\n${tl(L, 'Watching {pair} for {rate} or better.', { pair: next.pair, rate: rate(next, next.targetRate) })} ` +
+      `${tl(L, '{amount} to {to}', { amount: usdc(next.amount), to: recipient(next) })}.` +
+      link(next.deposit?.explorerUrl, tl(L, 'Deposit'))
     );
   }
 
   if (next.status === 'WATCHING' && prev.status === 'WATCHING' && next.editedAt && next.editedAt !== prev.editedAt) {
-    if (next.kind === 'alert') return `<b>Alert updated</b>\nWatching ${next.pair} for ${rate(next, next.targetRate)} or better.`;
+    if (next.kind === 'alert') return `<b>${tl(L, 'Alert updated')}</b>\n${tl(L, 'Watching {pair} for {rate} or better.', { pair: next.pair, rate: rate(next, next.targetRate) })}`;
     const nets = [
-      next.sendBy ? `send by ${new Date(next.sendBy).toUTCString().slice(5, 22)} UTC` : null,
-      next.floorRate ? `stop-loss ${rate(next, next.floorRate)}` : null,
+      next.sendBy ? tl(L, 'send by {date} UTC', { date: new Date(next.sendBy).toUTCString().slice(5, 22) }) : null,
+      next.floorRate ? tl(L, 'stop-loss {rate}', { rate: rate(next, next.floorRate) }) : null,
     ].filter(Boolean);
     return (
-      `<b>Snipe updated</b>\nNow watching ${next.pair} for ${rate(next, next.targetRate)} or better. ` +
-      `${usdc(next.amount)} to ${recipient(next)}.` +
+      `<b>${tl(L, 'Snipe updated')}</b>\n${tl(L, 'Now watching {pair} for {rate} or better.', { pair: next.pair, rate: rate(next, next.targetRate) })} ` +
+      `${tl(L, '{amount} to {to}', { amount: usdc(next.amount), to: recipient(next) })}.` +
       (nets.length ? `\n${nets.join(' · ')}` : '')
     );
   }
 
   if (next.refund?.status === 'SUCCESS' && prev.refund?.status !== 'SUCCESS') {
-    return `<b>Snipe cancelled, deposit refunded</b>\n${next.refund.amount} XLM back in your wallet` + link(next.refund.explorerUrl);
+    return `<b>${tl(L, 'Snipe cancelled, deposit refunded')}</b>\n${tl(L, '{amount} XLM back in your wallet', { amount: next.refund.amount })}` + link(next.refund.explorerUrl, tl(L, 'View transaction'));
   }
 
   if (prev.status === 'AWAITING_DEPOSIT' && next.status === 'CANCELLED' && !next.deposit?.txHash && next.error) {
-    return `<b>Snipe dropped</b>\n${esc(next.error)}`;
+    return `<b>${tl(L, 'Snipe dropped')}</b>\n${esc(next.error)}`;
   }
 
   return null;
@@ -117,11 +118,11 @@ export function startAlerts() {
   if (!telegramEnabled()) return;
   onSnipeChange((prev, next) => {
     if (next.owner === 'guest') return;
-    const text = alertFor(prev, next);
-    if (text) void notifyOwner(next.owner, text);
+    // decide once in English, then write it in the wallet's language
+    if (alertFor(prev, next)) void notifyOwner(next.owner, (lang) => alertFor(prev, next, lang) ?? '');
   });
 }
 
-export function testAlert() {
-  return '<b>Test alert</b>\nThis is what a RateSniper alert looks like. You\'re all set.';
+export function testAlert(L: Lang = 'en') {
+  return `<b>${tl(L, 'Test alert')}</b>\n${tl(L, "This is what a RateSniper alert looks like. You're all set.")}`;
 }

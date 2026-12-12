@@ -1,3 +1,4 @@
+import { getLang, t } from '../i18n';
 import { PAIR_BY_ID } from './pairs';
 import type { Pair, Recipient, Snipe } from './types';
 
@@ -45,7 +46,7 @@ export function formatTime(iso: string): string {
 
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleString('en-US', {
+  return d.toLocaleString(getLang() === 'fil' ? 'fil-PH' : getLang(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -56,13 +57,13 @@ export function formatDateTime(iso: string): string {
 
 export function timeAgo(iso: string, now = Date.now()): string {
   const sec = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (sec < 5) return 'just now';
-  if (sec < 60) return `${sec}s ago`;
+  if (sec < 5) return t('just now');
+  if (sec < 60) return t('{n}s ago', { n: sec });
   const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m ago`;
+  if (min < 60) return t('{n}m ago', { n: min });
   const hr = Math.round(min / 60);
-  if (hr < 24) return `${hr}h ago`;
-  return `${Math.round(hr / 24)}d ago`;
+  if (hr < 24) return t('{n}h ago', { n: hr });
+  return t('{n}d ago', { n: Math.round(hr / 24) });
 }
 
 export const STELLAR_ADDRESS_RE = /^G[A-Z2-7]{55}$/;
@@ -84,9 +85,9 @@ export function savingsOf(s: Snipe): Savings | null {
 }
 
 export function formatSavings(sv: Savings): string {
-  if (sv.value === undefined) return `${formatPct(sv.pct)} vs when you set it`;
+  if (sv.value === undefined) return t('{amount} vs when you set it', { amount: formatPct(sv.pct) });
   const sign = sv.value >= 0 ? '+' : '−';
-  return `${sign}${sv.prefix}${formatAmount(Math.abs(sv.value))} vs when you set it`;
+  return t('{amount} vs when you set it', { amount: `${sign}${sv.prefix}${formatAmount(Math.abs(sv.value))}` });
 }
 
 export const REASON_LABEL = { target: 'Target hit', deadline: 'Deadline', 'stop-loss': 'Stop-loss' } as const;

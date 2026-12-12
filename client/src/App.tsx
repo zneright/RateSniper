@@ -9,6 +9,7 @@ import { useRates } from './hooks/useRates';
 import { useSession } from './hooks/useSession';
 import { useSnipes } from './hooks/useSnipes';
 import { useWallet } from './hooks/useWallet';
+import { useLang } from './i18n';
 import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
 import { Snipes } from './views/Snipes';
@@ -19,6 +20,7 @@ const Receipt = lazy(() => import('./views/Receipt'));
 
 export default function App() {
   const [view, go] = useHashView();
+  useLang(); // re-render everything when the language changes
   if (view === 'receipt') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>

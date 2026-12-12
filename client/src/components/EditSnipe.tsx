@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { t as tx } from '../i18n';
 import type { SnipeEdit } from '../lib/api';
 import { formatRate } from '../lib/format';
 import type { Snipe } from '../lib/types';
@@ -35,9 +36,9 @@ export function EditSnipe({
   const f = floor ? Number(floor) : undefined;
   const warn =
     rate !== undefined && t > 0 && rate >= t
-      ? `The rate is already ${formatRate(s.pair, rate)}, so this sends on the next check.`
+      ? tx('The rate is already {rate}, so this sends on the next check.', { rate: formatRate(s.pair, rate) })
       : rate !== undefined && f !== undefined && f > 0 && rate <= f
-        ? `The rate is already at or below this stop-loss, so it sends on the next check.`
+        ? tx('The rate is already at or below this stop-loss, so it sends on the next check.')
         : null;
 
   const submit = async (e: FormEvent) => {
@@ -74,7 +75,7 @@ export function EditSnipe({
   return (
     <form onSubmit={submit} className="view-in mt-4 rounded-xl border border-line bg-bg/60 p-4">
       <div className={s.kind === 'alert' ? 'max-w-xs' : 'grid gap-4 sm:grid-cols-3'}>
-        <Field label={s.kind === 'alert' ? `Alert when ${s.pair} reaches` : `Send when ${s.pair} reaches`} htmlFor={id('target')}>
+        <Field label={s.kind === 'alert' ? tx('Alert me when {pair} reaches', { pair: s.pair }) : tx('Send when {pair} reaches', { pair: s.pair })} htmlFor={id('target')}>
           <Input id={id('target')} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} className="num" />
         </Field>
         {s.kind !== 'alert' && (
@@ -83,7 +84,7 @@ export function EditSnipe({
           <Input id={id('sendby')} type="datetime-local" value={sendBy} onChange={(e) => setSendBy(e.target.value)} />
         </Field>
         <Field label="Stop-loss" htmlFor={id('floor')} hint="Optional">
-          <Input id={id('floor')} inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} className="num" placeholder="None" />
+          <Input id={id('floor')} inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} className="num" placeholder={tx('None')} />
         </Field>
           </>
         )}
@@ -110,15 +111,15 @@ export function EditSnipe({
       </div>
 
       {warn && <p className="mt-3 text-[13px] text-warn">{warn}</p>}
-      {error && <p className="mt-3 text-[13px] text-negative">{error}</p>}
-      <p className={s.kind === 'alert' ? 'hidden' : 'mt-3 text-[12px] text-faint'}>The amount can't change because it's already deposited. To send a different amount, cancel and create a new snipe.</p>
+      {error && <p className="mt-3 text-[13px] text-negative">{tx(error)}</p>}
+      <p className={s.kind === 'alert' ? 'hidden' : 'mt-3 text-[12px] text-faint'}>{tx("The amount can't change because it's already deposited. To send a different amount, cancel and create a new snipe.")}</p>
 
       <div className="mt-4 flex justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={saving}>
-          Close
+          {tx('Close')}
         </Button>
         <Button type="submit" size="sm" variant="primary" loading={saving}>
-          Save changes
+          {tx('Save changes')}
         </Button>
       </div>
     </form>

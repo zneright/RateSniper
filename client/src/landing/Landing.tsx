@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Logo, LogoMark } from '../components/Logo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { t, tn } from '../i18n';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { useRates } from '../hooks/useRates';
 import { useTheme } from '../hooks/useTheme';
@@ -48,8 +50,8 @@ export default function Landing({ onOpenApp, onTryDemo }: { onOpenApp: () => voi
 
   useReveal();
   useEffect(() => {
-    document.title = 'RateSniper: send money when the rate is right';
-  }, []);
+    document.title = t('RateSniper: send money when the rate is right');
+  });
 
   return (
     <div className="min-h-screen bg-bg text-fg">
@@ -106,19 +108,20 @@ function Nav({ onOpenApp }: { onOpenApp: () => void }) {
         </a>
         <nav className="hidden items-center gap-7 text-[14px] text-muted md:flex">
           <a href="#how" onClick={scrollTo} className="hover:text-fg">
-            How it works
+            {t('How it works')}
           </a>
           <a href="#safety" onClick={scrollTo} className="hover:text-fg">
-            Safety
+            {t('Safety')}
           </a>
           <a href={REPO} target="_blank" rel="noreferrer" className="hover:text-fg">
             GitHub
           </a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <LanguageSwitcher className="hidden sm:inline-flex" />
           <ThemeToggle />
           <button onClick={onOpenApp} className="h-10 rounded-full bg-accent px-5 text-[14px] font-semibold text-white hover:brightness-110 press">
-            Open app
+            {t('Open app')}
           </button>
         </div>
       </Container>
@@ -146,28 +149,28 @@ function Hero({
           <p className="flex flex-wrap items-center gap-x-2 text-[14px] text-muted">
             <span className={`size-2 rounded-full ${live ? 'bg-positive' : 'bg-faint'}`} />
             USD/PHP <span className="num font-semibold text-fg">{php ? formatRate('USD/PHP', php) : '—'}</span>
-            <span className="text-faint">· live from Reflector</span>
+            <span className="text-faint">· {t('live from Reflector')}</span>
           </p>
           <h1 className="mt-6 text-[44px] leading-[1.02] font-bold tracking-[-0.035em] sm:text-[60px] lg:text-[68px]">
-            Send money home when the rate is right.
+            {t('Send money home when the rate is right.')}
           </h1>
           <p className="mt-6 max-w-lg text-[18px] leading-relaxed text-muted">
-            Pick the exchange rate you want. RateSniper checks it every minute and sends your money the moment the market gets
-            there.
+            {t('Pick the exchange rate you want. RateSniper checks it every minute and sends your money the moment the market gets there.')}
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
-              Open the app
+              {t('Open the app')}
             </button>
             <a
               href="#how"
               onClick={scrollTo}
               className="flex h-12 items-center rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface press"
             >
-              How it works
+              {t('How it works')}
             </a>
           </div>
-          <p className="mt-8 text-[13px] text-faint">Stellar testnet · no seed phrase · cancel any time for a full refund</p>
+          <p className="mt-8 text-[13px] text-faint">{t('Stellar testnet · no seed phrase · cancel any time for a full refund')}</p>
+          <LanguageSwitcher className="mt-3 -ml-2 sm:hidden" />
         </div>
 
         <Converter php={php} points={points} onSnipe={onSnipe} />
@@ -182,21 +185,21 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
   const suggested = php ? Math.max(r?.hi ?? 0, php * 1.003) : undefined;
   const [amount, setAmount] = useState(String(SAMPLE_USD));
   const [target, setTarget] = useState('');
-  const t = Number(target) || suggested;
+  const tgt = Number(target) || suggested;
   const a = Number(amount);
   const now = php && a > 0 ? a * php : undefined;
-  const later = t && a > 0 ? a * t : undefined;
+  const later = tgt && a > 0 ? a * tgt : undefined;
   const extra = now !== undefined && later !== undefined ? later - now : undefined;
 
   const go = () => {
-    sessionStorage.setItem('rs:draft', JSON.stringify({ amount, target: t ? t.toFixed(3) : '' }));
+    sessionStorage.setItem('rs:draft', JSON.stringify({ amount, target: tgt ? tgt.toFixed(3) : '' }));
     onSnipe();
   };
 
   return (
     <div className="rounded-3xl border border-line bg-surface p-6 sm:p-7">
       <label htmlFor="lp-amount" className="text-[13px] text-muted">
-        You send
+        {t('You send')}
       </label>
       <div className="mt-1 flex items-center gap-3 border-b border-line pb-4">
         <input
@@ -213,13 +216,13 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
 
       <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line">
         <div className="bg-surface p-4">
-          <p className="text-[12px] text-muted">Send now at</p>
+          <p className="text-[12px] text-muted">{t('Send now at')}</p>
           <p className="num mt-1 text-[15px] font-semibold">{php ? formatRate('USD/PHP', php) : '—'}</p>
           <p className="num mt-3 truncate text-[20px] font-bold tracking-tight">{now !== undefined ? `₱${formatAmount(now)}` : '—'}</p>
         </div>
         <div className="bg-surface p-4">
           <label htmlFor="lp-target" className="text-[12px] text-muted">
-            Snipe at
+            {t('Snipe at')}
           </label>
           <input
             id="lp-target"
@@ -238,20 +241,26 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
 
       <p className="num mt-4 text-[14px] text-muted">
         {extra === undefined ? (
-          'Waiting for the oracle…'
+          t('Waiting for the oracle…')
         ) : extra > 0 ? (
           <>
-            Your family gets <span className="font-semibold text-positive">₱{formatAmount(extra)} more</span> if the rate gets there.
+            {tn('Your family gets {amount} more if the rate gets there.', {
+              amount: (
+                <span key="a" className="font-semibold text-positive">
+                  ₱{formatAmount(extra)}
+                </span>
+              ),
+            }) as ReactNode[]}
           </>
         ) : (
-          'That target is below today’s rate, so it would send right away.'
+          t('That target is below today’s rate, so it would send right away.')
         )}
       </p>
 
       <button onClick={go} className="mt-5 h-12 w-full rounded-full bg-fg text-[15px] font-semibold text-bg hover:opacity-90 press">
-        Set this snipe
+        {t('Set this snipe')}
       </button>
-      <p className="mt-3 text-center text-[12px] text-faint">No sign-in needed to try it.</p>
+      <p className="mt-3 text-center text-[12px] text-faint">{t('No sign-in needed to try it.')}</p>
     </div>
   );
 }
@@ -270,12 +279,18 @@ function Market({ rates, points, php }: { rates: RateMap; points: PricePoint[]; 
         <div className="min-w-0 py-10 lg:pr-10">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[13px] text-muted">USD/PHP · last 24 hours</p>
+              <p className="text-[13px] text-muted">USD/PHP · {t('last 24 hours')}</p>
               <p className="num mt-1 text-[32px] font-bold tracking-tight">{php ? formatRate('USD/PHP', php) : '—'}</p>
             </div>
             {target && (
               <p className="num text-[13px] text-muted">
-                Dashed line: a snipe at <span className="font-semibold text-accent">{formatRate('USD/PHP', target)}</span>
+                {tn('Dashed line: a snipe at {rate}', {
+                  rate: (
+                    <span key="r" className="font-semibold text-accent">
+                      {formatRate('USD/PHP', target)}
+                    </span>
+                  ),
+                }) as ReactNode[]}
               </p>
             )}
           </div>
@@ -294,18 +309,25 @@ function Market({ rates, points, php }: { rates: RateMap; points: PricePoint[]; 
           <p className="text-[22px] leading-snug font-bold tracking-tight">
             {r && swing !== undefined ? (
               <>
-                Today’s swing is worth <span className="text-accent">₱{formatAmount(swing)}</span> on a ${SAMPLE_USD} transfer.
+                {tn('Today’s swing is worth {amount} on a ${usd} transfer.', {
+                  amount: (
+                    <span key="a" className="text-accent">
+                      ₱{formatAmount(swing)}
+                    </span>
+                  ),
+                  usd: SAMPLE_USD,
+                }) as ReactNode[]}
               </>
             ) : (
-              'Loading today’s prices…'
+              t('Loading today’s prices…')
             )}
           </p>
-          <p className="mt-3 text-[14px] leading-relaxed text-muted">Same money, same day. The only difference is when you pressed send.</p>
+          <p className="mt-3 text-[14px] leading-relaxed text-muted">{t('Same money, same day. The only difference is when you pressed send.')}</p>
 
           {r && (
             <dl className="num mt-8 space-y-3 text-[14px]">
-              <Row label="24h low">{formatRate('USD/PHP', r.lo)}</Row>
-              <Row label="24h high">{formatRate('USD/PHP', r.hi)}</Row>
+              <Row label={t('24h low')}>{formatRate('USD/PHP', r.lo)}</Row>
+              <Row label={t('24h high')}>{formatRate('USD/PHP', r.hi)}</Row>
             </dl>
           )}
 
@@ -316,7 +338,7 @@ function Market({ rates, points, php }: { rates: RateMap; points: PricePoint[]; 
               </Row>
             ))}
           </dl>
-          <p className="mt-3 text-[12px] text-faint">Reflector oracle on Stellar, updated every 5 minutes.</p>
+          <p className="mt-3 text-[12px] text-faint">{t('Reflector oracle on Stellar, updated every 5 minutes.')}</p>
         </aside>
       </Container>
     </section>
@@ -351,14 +373,14 @@ function HowItWorks() {
   return (
     <section id="how" className="scroll-mt-16">
       <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16" reveal>
-        <h2 className="text-[34px] leading-tight font-bold tracking-tight">How it works</h2>
+        <h2 className="text-[34px] leading-tight font-bold tracking-tight">{t('How it works')}</h2>
         <ol>
           {STEPS.map((s, i) => (
             <li key={s.title} className="grid gap-2 border-t border-line py-7 last:border-b sm:grid-cols-[64px_1fr]">
               <span className="num text-[15px] font-semibold text-accent">0{i + 1}</span>
               <div>
-                <h3 className="text-[19px] font-bold tracking-tight">{s.title}</h3>
-                <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">{s.body}</p>
+                <h3 className="text-[19px] font-bold tracking-tight">{t(s.title)}</h3>
+                <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">{t(s.body)}</p>
               </div>
             </li>
           ))}
@@ -382,22 +404,25 @@ function Safety() {
     <section id="safety" className="scroll-mt-16 border-t border-line bg-surface">
       <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16" reveal>
         <div>
-          <h2 className="text-[34px] leading-tight font-bold tracking-tight">If the market doesn’t cooperate</h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-muted">Waiting for a better rate shouldn’t mean taking new risks.</p>
+          <h2 className="text-[34px] leading-tight font-bold tracking-tight">{t('If the market doesn’t cooperate')}</h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-muted">{t('Waiting for a better rate shouldn’t mean taking new risks.')}</p>
         </div>
         <div>
           <dl className="grid gap-x-12 sm:grid-cols-2">
-            {SAFETY.map(([t, b]) => (
-              <div key={t} className="border-t border-line py-6">
-                <dt className="text-[16px] font-bold tracking-tight">{t}</dt>
-                <dd className="mt-1.5 text-[14px] leading-relaxed text-muted">{b}</dd>
+            {SAFETY.map(([title, body]) => (
+              <div key={title} className="border-t border-line py-6">
+                <dt className="text-[16px] font-bold tracking-tight">{t(title)}</dt>
+                <dd className="mt-1.5 text-[14px] leading-relaxed text-muted">{t(body)}</dd>
               </div>
             ))}
           </dl>
           <p className="mt-10 text-[14px] leading-relaxed text-muted">
-            Built on <span className="font-semibold text-fg">Stellar</span> for settlement,{' '}
-            <span className="font-semibold text-fg">Reflector</span> for prices, <span className="font-semibold text-fg">Fystack</span>{' '}
-            for the payout wallet and <span className="font-semibold text-fg">Cavos</span> for sign-in without a seed phrase.
+            {tn('Built on {stellar} for settlement, {reflector} for prices, {fystack} for the payout wallet and {cavos} for sign-in without a seed phrase.', {
+              stellar: <span key="s" className="font-semibold text-fg">Stellar</span>,
+              reflector: <span key="r" className="font-semibold text-fg">Reflector</span>,
+              fystack: <span key="f" className="font-semibold text-fg">Fystack</span>,
+              cavos: <span key="c" className="font-semibold text-fg">Cavos</span>,
+            }) as ReactNode[]}
           </p>
         </div>
       </Container>
@@ -409,13 +434,13 @@ function Closing({ onOpenApp, onTryDemo }: { onOpenApp: () => void; onTryDemo: (
   return (
     <section className="border-t border-line">
       <Container className="flex flex-col gap-8 py-20 md:flex-row md:items-center md:justify-between" reveal>
-        <h2 className="max-w-xl text-[36px] leading-tight font-bold tracking-tight sm:text-[44px]">Pick a rate. Then stop watching it.</h2>
+        <h2 className="max-w-xl text-[36px] leading-tight font-bold tracking-tight sm:text-[44px]">{t('Pick a rate. Then stop watching it.')}</h2>
         <div className="flex flex-wrap gap-3">
           <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
-            Open the app
+            {t('Open the app')}
           </button>
           <button onClick={onTryDemo} className="h-12 rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface press">
-            Try a demo snipe
+            {t('Try a demo snipe')}
           </button>
         </div>
       </Container>
@@ -428,10 +453,10 @@ function Footer() {
     <footer className="border-t border-line">
       <Container className="flex flex-wrap items-center justify-between gap-3 py-8 text-[13px] text-faint">
         <span className="flex items-center gap-2.5">
-          <LogoMark className="h-4 w-auto" /> RateSniper · Stellar testnet. Not real money.
+          <LogoMark className="h-4 w-auto" /> RateSniper · {t('Stellar testnet. Not real money.')}
         </span>
         <a href={REPO} target="_blank" rel="noreferrer" className="hover:text-fg">
-          Source on GitHub
+          {t('Source on GitHub')}
         </a>
       </Container>
     </footer>

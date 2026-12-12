@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getLang, t } from '../i18n';
 import { getTelegram, linkTelegram, testTelegram, unlinkTelegram, type TelegramStatus } from '../lib/api';
 import { useSessionReady } from '../hooks/useSession';
 import { useToast } from './Toast';
 import { Button, Card } from './ui';
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');
+const errorText = (err: unknown) => (err instanceof Error ? err.message : t('Something went wrong'));
 
 export function TelegramAlerts({ owner }: { owner: string | null }) {
   const toast = useToast();
@@ -44,13 +45,12 @@ export function TelegramAlerts({ owner }: { owner: string | null }) {
   }, [waiting, owner, toast]);
 
   if (!owner) {
-    return <Shell muted>Sign in to get a Telegram message on your phone when a snipe fires.</Shell>;
+    return <Shell muted>{t('Sign in to get a Telegram message on your phone when a snipe fires.')}</Shell>;
   }
   if (status && !status.enabled) {
     return (
       <Shell muted>
-        Not set up on this server yet. Add <code className="font-mono text-[12px]">TELEGRAM_BOT_TOKEN</code> to the server
-        environment and restart it.
+        {t('Not set up on this server yet. Add TELEGRAM_BOT_TOKEN to the server environment and restart it.')}
       </Shell>
     );
   }
@@ -60,7 +60,7 @@ export function TelegramAlerts({ owner }: { owner: string | null }) {
     const tab = window.open('', '_blank');
     setBusy('link');
     try {
-      const { url, expiresInMin } = await linkTelegram(owner);
+      const { url, expiresInMin } = await linkTelegram(owner, getLang());
       if (tab) tab.location.href = url;
       else window.location.href = url;
       waitUntil.current = Date.now() + expiresInMin * 60_000;
@@ -105,15 +105,15 @@ export function TelegramAlerts({ owner }: { owner: string | null }) {
         action={
           <div className="flex gap-2">
             <Button size="sm" loading={busy === 'test'} onClick={test}>
-              Send test
+              {t('Send test')}
             </Button>
             <Button size="sm" variant="ghost" loading={busy === 'off'} onClick={disconnect}>
-              Turn off
+              {t('Turn off')}
             </Button>
           </div>
         }
       >
-        <span className="text-positive">On</span>
+        <span className="text-positive">{t('On')}</span>
         {status.name && <> · {status.name}</>}
       </Shell>
     );
@@ -123,11 +123,11 @@ export function TelegramAlerts({ owner }: { owner: string | null }) {
     <Shell
       action={
         <Button size="sm" loading={busy === 'link'} disabled={!status} onClick={connect}>
-          {waiting ? 'Open Telegram again' : 'Connect Telegram'}
+          {waiting ? t('Open Telegram again') : t('Connect Telegram')}
         </Button>
       }
     >
-      {waiting ? 'Press Start in the Telegram chat that opened…' : 'Get a message when a snipe fires, refunds or fails.'}
+      {waiting ? t('Press Start in the Telegram chat that opened…') : t('Get a message when a snipe fires, refunds or fails.')}
     </Shell>
   );
 }
@@ -137,7 +137,7 @@ function Shell({ children, action, muted }: { children: React.ReactNode; action?
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">Telegram alerts</h2>
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">{t('Telegram alerts')}</h2>
           <p className={`mt-0.5 text-[13px] ${muted ? 'text-muted' : 'text-fg'}`}>{children}</p>
         </div>
         {action}

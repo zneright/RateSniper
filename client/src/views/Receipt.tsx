@@ -7,13 +7,14 @@ import { Button } from '../components/ui';
 import { getReceipt, type PublicReceipt } from '../lib/api';
 import { formatAmount, formatRate } from '../lib/format';
 import { PAIR_BY_ID } from '../lib/pairs';
+import { getLang, t } from '../i18n';
 
 const WHY = { target: 'Target rate reached', deadline: 'Send-by date reached', 'stop-loss': 'Stop-loss reached' } as const;
 const RAIL = { fystack: 'Fystack MPC wallet', 'stellar-testnet': 'Testnet treasury' } as const;
 
 function when(iso?: string) {
   return iso
-    ? new Date(iso).toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    ? new Date(iso).toLocaleString(getLang() === 'fil' ? 'fil-PH' : getLang(), { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : '';
 }
 
@@ -23,10 +24,10 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = 'RateSniper receipt';
+    document.title = t('RateSniper receipt');
     getReceipt(id)
       .then(setR)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load this receipt'));
+      .catch((err) => setError(err instanceof Error ? err.message : t('Could not load this receipt')));
   }, [id]);
 
   const url = window.location.href;
@@ -34,7 +35,7 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
   return (
     <div className="min-h-screen bg-bg text-fg">
       <header className="mx-auto flex max-w-xl items-center justify-between px-5 py-5">
-        <button type="button" onClick={onOpenApp} aria-label="Open RateSniper">
+        <button type="button" onClick={onOpenApp} aria-label={t('Open RateSniper')}>
           <Logo />
         </button>
         <ThemeToggle />
@@ -43,15 +44,15 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
       <main className="mx-auto max-w-xl px-5 pb-16">
         {error ? (
           <div className="rounded-2xl border border-line bg-surface px-6 py-14 text-center">
-            <p className="text-[15px] font-medium">Receipt not found</p>
-            <p className="mx-auto mt-1 max-w-sm text-[13px] text-muted">{error}</p>
+            <p className="text-[15px] font-medium">{t('Receipt not found')}</p>
+            <p className="mx-auto mt-1 max-w-sm text-[13px] text-muted">{t(error)}</p>
             <Button size="sm" className="mt-5" onClick={onOpenApp}>
-              Open RateSniper
+              {t('Open RateSniper')}
             </Button>
           </div>
         ) : !r ? (
           <div className="grid place-items-center py-24">
-            <LogoLoader label="Loading receipt" />
+            <LogoLoader label={t('Loading receipt')} />
           </div>
         ) : (
           <ReceiptCard r={r} url={url} onOpenApp={onOpenApp} />
@@ -68,14 +69,18 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
   const saved =
     info.base === 'USD' && r.createdRate && r.executedRate ? r.amount * (r.executedRate - r.createdRate) : undefined;
   const to = r.recipient.name ? `${r.recipient.name} · ${r.recipient.label}` : r.recipient.label;
-  const message =
-    `Hi${r.recipient.name ? ` ${r.recipient.name}` : ''}! I sent you ${headline} ` +
-    `(${formatAmount(r.amount)} USD at ${formatRate(r.pair, r.executedRate)}). Receipt: ${url}`;
+  const message = t(r.recipient.name ? 'Hi {name}! I sent you {amount} ({usd} USD at {rate}). Receipt: {url}' : 'Hi! I sent you {amount} ({usd} USD at {rate}). Receipt: {url}', {
+    name: r.recipient.name ?? '',
+    amount: headline,
+    usd: formatAmount(r.amount),
+    rate: formatRate(r.pair, r.executedRate),
+    url,
+  });
 
   const share = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'RateSniper receipt', text: message, url });
+        await navigator.share({ title: t('RateSniper receipt'), text: message, url });
       } catch {
         // closing the share sheet isn't an error worth showing
       }
@@ -87,10 +92,10 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
       <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
         <div className="border-b border-dashed border-line-strong px-6 pt-7 pb-6 text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-positive/12 px-3 py-1 text-[12px] font-medium text-positive">
-            <Icon name="check" className="size-3.5" /> Paid
+            <Icon name="check" className="size-3.5" /> {t('Paid')}
           </span>
           <p className="num mt-4 text-[40px] leading-none font-semibold tracking-tight">{headline}</p>
-          <p className="mt-2 text-[14px] text-muted">to {to}</p>
+          <p className="mt-2 text-[14px] text-muted">{t('to {name}', { name: to })}</p>
           <p className="mt-1 text-[12px] text-faint">{when(r.executedAt)}</p>
         </div>
 
@@ -99,7 +104,7 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
           <Row label="Rate">
             {r.pair} {formatRate(r.pair, r.executedRate)}
           </Row>
-          <Row label="Why it sent">{WHY[r.triggerReason]}</Row>
+          <Row label="Why it sent">{t(WHY[r.triggerReason])}</Row>
           {saved !== undefined && Math.abs(saved) >= 0.01 && (
             <Row label="vs. when it was set">
               <span className={saved >= 0 ? 'text-positive' : 'text-negative'}>
@@ -109,11 +114,11 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
               </span>
             </Row>
           )}
-          {r.month && <Row label="Plan">Month {r.month}</Row>}
+          {r.month && <Row label="Plan">{t('Month {m}', { m: r.month })}</Row>}
           <Row label="Settled">
-            {formatAmount(Number(r.payout.amount), 2)} {r.payout.asset} on Stellar testnet
+            {t('{amount} on Stellar testnet', { amount: `${formatAmount(Number(r.payout.amount), 2)} ${r.payout.asset}` })}
           </Row>
-          <Row label="Paid through">{RAIL[r.payout.provider]}</Row>
+          <Row label="Paid through">{t(RAIL[r.payout.provider])}</Row>
           {r.payout.explorerUrl && (
             <Row label="Transaction">
               <a href={r.payout.explorerUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
@@ -127,26 +132,26 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
         <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line px-6 py-4">
           {'share' in navigator && (
             <Button size="sm" variant="primary" onClick={share}>
-              Share
+              {t('Share')}
             </Button>
           )}
-          <CopyButton value={url} label="Copy link" />
+          <CopyButton value={url} label={t('Copy link')} />
         </div>
       </section>
 
       <section className="rounded-2xl border border-line bg-surface px-5 py-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[13px] font-medium">Message for your family</p>
+          <p className="text-[13px] font-medium">{t('Message for your family')}</p>
           <CopyButton value={message} />
         </div>
         <p className="mt-2 rounded-xl bg-raised px-3.5 py-3 text-[13px] leading-relaxed text-muted">{message}</p>
       </section>
 
       <p className="px-2 text-center text-[12px] leading-relaxed text-faint">
-        {r.demo ? 'A demo payout on Stellar testnet. ' : ''}
-        Testnet funds, no real money moved.{' '}
+        {r.demo ? `${t('A demo payout on Stellar testnet.')} ` : ''}
+        {t('Testnet funds, no real money moved.')}{' '}
         <button type="button" onClick={onOpenApp} className="text-accent hover:underline">
-          Try RateSniper
+          {t('Try RateSniper')}
         </button>
       </p>
     </div>
@@ -156,7 +161,7 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-muted">{label}</dt>
+      <dt className="text-muted">{t(label)}</dt>
       <dd className="num text-right font-medium">{children}</dd>
     </div>
   );
