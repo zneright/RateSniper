@@ -269,19 +269,21 @@ async function send(t: Transfer, rail: PayoutProviderName, hooks: PayoutHooks): 
 // ---- public ----
 
 export async function executePayout(snipe: Snipe, hooks: PayoutHooks = {}): Promise<PayoutReceipt> {
+  // the last door before the vault: no deposit that landed, no payout
   const funded = snipe.deposit?.txHash ? snipe.deposit : undefined;
+  if (!funded) throw new PayoutRejectedError('This snipe was never funded');
   return send(
     {
       destination: await destinationFor(snipe),
       usdc: snipe.amount,
-      fixedXlm: funded?.amount,
+      fixedXlm: funded.amount,
       memo: memoFor(snipe),
       idempotencyKey: snipe.idempotencyKey,
       pendingTxHash: snipe.pendingTxHash,
       quotedXlm: snipe.quotedXlm,
-      note: joinNotes(funded && 'Paid from your deposit', bankNote(snipe)),
+      note: joinNotes('Paid from your deposit', bankNote(snipe)),
     },
-    funded?.rail ?? activeProvider(),
+    funded.rail,
     hooks,
   );
 }

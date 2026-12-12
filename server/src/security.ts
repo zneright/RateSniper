@@ -4,11 +4,11 @@ import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
 // edge addresses. Cloudflare sets this header itself, so a caller can't fake it there.
 // Anywhere else it could be made up, so it's ignored.
 const behindCloudflare = Boolean(process.env.RENDER);
-export const callerIp = (req: Request) => (behindCloudflare && req.get('cf-connecting-ip')) || req.ip || 'unknown';
+const callerIp = (req: Request) => (behindCloudflare && req.get('cf-connecting-ip')) || req.ip || 'unknown';
 
 // Small fixed-window limiter, in memory. One server instance, so that's enough.
 // Returns the seconds to wait, or 0 if the call is within the limit.
-export function limiter(max: number, windowMs: number): (key: string) => number {
+function limiter(max: number, windowMs: number): (key: string) => number {
   const hits = new Map<string, { n: number; reset: number }>();
   setInterval(() => {
     const now = Date.now();

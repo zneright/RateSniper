@@ -91,9 +91,7 @@ export async function sessionAccount(req: Request): Promise<string | null> {
   }
 }
 
-// guests are the shared demo owner and need no proof
 export async function canActFor(req: Request, owner: string): Promise<boolean> {
-  if (owner === 'guest') return true;
   return (await sessionAccount(req)) === owner;
 }
 

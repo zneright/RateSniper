@@ -425,9 +425,7 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
       <span className="text-xs">
         <TxLink href={d.explorerUrl}>{t('Funded {amount}', { amount: xlm(d.amount) })}</TxLink>
       </span>
-    ) : (
-      <span className="text-xs text-faint">{t('Demo, unfunded')}</span>
-    );
+    ) : null;
   }
   if (s.status === 'EXECUTING') return <span>{s.kind === 'alert' ? t('Sending alert…') : t('Paying out…')}</span>;
   if (s.status === 'ALERTED') {

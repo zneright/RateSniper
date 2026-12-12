@@ -1,6 +1,5 @@
 import cron from 'node-cron';
 import { config } from './config.js';
-import { DemoLimitError } from './services/demo.js';
 import { confirmed } from './services/deposit.js';
 import { executeSnipe, failSnipe, followRefund, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
@@ -29,7 +28,7 @@ function triggerFor(snipe: Snipe, rate: number): TriggerReason | null {
 }
 
 async function checkSnipes() {
-  const watching = (await listSnipes()).filter((s) => s.status === 'WATCHING' && s.kind !== 'plan');
+  const watching = (await listSnipes()).filter((s) => s.status === 'WATCHING' && s.kind !== 'plan' && (s.kind === 'alert' || s.deposit?.txHash));
   if (watching.length === 0) return;
 
   const snap = await getRates({ force: true });
@@ -46,8 +45,7 @@ async function checkSnipes() {
       if (done.status === 'EXECUTED') workerState.executed++;
     } catch (err) {
       // someone pressed the demo button on it between our read and now
-      // or the demo has spent its budget, so it keeps waiting
-      if (!(err instanceof SnipeStateError || err instanceof DemoLimitError)) throw err;
+      if (!(err instanceof SnipeStateError)) throw err;
     }
   }
 }

@@ -1,5 +1,5 @@
-import { markSigningIn } from './useHashView';
-import { useCallback, useState } from 'react';
+import { markSigningIn, type View } from './useHashView';
+import { useCallback, useRef, useState } from 'react';
 import { useCavos } from '@cavos/kit/react';
 import { clearSession } from '../lib/session';
 import { walletErrorText } from '../lib/walletErrors';
@@ -17,6 +17,7 @@ export function useWallet() {
   const stellar = cavos.wallet?.chain === 'stellar' ? cavos.wallet : null;
   const passkey = usePasskey();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const loginTarget = useRef<View>('vault');
   const viaPasskey = passkey.wallet !== null;
   const address = passkey.wallet?.address ?? (cavos.address && cavos.address.startsWith('G') ? cavos.address : null);
 
@@ -47,7 +48,7 @@ export function useWallet() {
 
   const signInWithCavos = () => {
     setDialogOpen(false);
-    markSigningIn();
+    markSigningIn(loginTarget.current);
     cavos.clearAuthError();
     cavos.openModal();
   };
@@ -88,7 +89,8 @@ export function useWallet() {
     passkeyPending,
     authError: cavos.authError ? walletErrorText(cavos.authError) : null,
     // opens our dialog, which offers Cavos or a passkey
-    signIn: () => {
+    signIn: (to: View = 'vault') => {
+      loginTarget.current = to;
       passkey.clearError();
       setDialogOpen(true);
     },
@@ -109,3 +111,5 @@ export function useWallet() {
 }
 
 export type Wallet = ReturnType<typeof useWallet>;
+// what the dashboard gets: there's always an address
+export type LoggedInWallet = Wallet & { address: string };

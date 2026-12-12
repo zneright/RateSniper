@@ -76,7 +76,6 @@ export function PlanCard({
                   : p.cycle < p.months
                     ? t('{paid} of {n} paid. Month {m} starts {when}.', { paid, n: p.months, m: p.cycle + 1, when: p.nextStartAt ? formatDateTime(p.nextStartAt) : t('soon') })
                     : t('{paid} of {n} paid, wrapping up', { paid, n: p.months })}
-          {!plan.deposit && plan.status !== 'CANCELLED' && <span className="text-faint"> · {t('demo, unfunded')}</span>}
         </p>
         {(plan.status === 'AWAITING_DEPOSIT' || active) && (
           <div className="flex gap-2">

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { ApiStatus } from '../hooks/useHealth';
 import type { View } from '../hooks/useHashView';
 import type { FeedStatus } from '../hooks/useRates';
-import type { Wallet } from '../hooks/useWallet';
+import type { LoggedInWallet } from '../hooks/useWallet';
 import { formatRate, formatTime, shortAddress } from '../lib/format';
 import { PAIRS } from '../lib/pairs';
 import type { RateMap } from '../lib/types';
@@ -11,7 +11,7 @@ import { Logo } from './Logo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 import { t } from '../i18n';
-import { Button, Spinner, cx } from './ui';
+import { Spinner, cx } from './ui';
 
 type AppView = Exclude<View, 'home'>;
 
@@ -42,7 +42,7 @@ export function Shell({
 }: {
   view: AppView;
   onNavigate: (v: View) => void;
-  wallet: Wallet;
+  wallet: LoggedInWallet;
   rates: RateMap;
   feed: FeedStatus;
   oracleTime: string | null;
@@ -188,9 +188,8 @@ function ServerLine({ status }: { status: ApiStatus }) {
   );
 }
 
-function WalletBlock({ wallet }: { wallet: Wallet }) {
-  if (wallet.address) {
-    return (
+function WalletBlock({ wallet }: { wallet: LoggedInWallet }) {
+  return (
       <div className="flex items-center gap-3">
         <span className="flex size-9 items-center justify-center rounded-full bg-raised text-muted">
           <Icon name="wallet" className="size-[18px]" />
@@ -205,38 +204,14 @@ function WalletBlock({ wallet }: { wallet: Wallet }) {
           {t('Log out')}
         </button>
       </div>
-    );
-  }
-  return (
-    <div>
-      <p className="text-[13px] text-muted">{t('Sign in to fund snipes from your own wallet.')}</p>
-      <div className="mt-3">
-        <WalletButton wallet={wallet} full />
-      </div>
-    </div>
   );
 }
 
-function WalletButton({ wallet, full }: { wallet: Wallet; full?: boolean }) {
-  const width = full ? 'w-full' : '';
-  if (wallet.address) {
-    return (
-      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Log out')}>
-        <span className="size-1.5 rounded-full bg-positive" />
-        {shortAddress(wallet.address)}
-      </button>
-    );
-  }
-  if (wallet.connecting) {
-    return (
-      <span className="inline-flex h-8 items-center gap-2 px-2 text-xs text-muted">
-        <Spinner /> {t('Connecting')}
-      </span>
-    );
-  }
+function WalletButton({ wallet }: { wallet: LoggedInWallet }) {
   return (
-    <Button size="sm" variant="primary" className={width} onClick={wallet.signIn}>
-      {t('Log in')}
-    </Button>
+    <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Log out')}>
+      <span className="size-1.5 rounded-full bg-positive" />
+      {shortAddress(wallet.address)}
+    </button>
   );
 }

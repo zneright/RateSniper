@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
-import type { Wallet } from '../hooks/useWallet';
+import type { LoggedInWallet } from '../hooks/useWallet';
 import { formatAmount, shortAddress } from '../lib/format';
 import { explorerAccountUrl, fundWithFriendbot, type AccountBalances } from '../lib/stellar';
 import { CopyButton } from './CopyButton';
@@ -19,7 +19,7 @@ export function AccountCard({
   onRefresh,
   onNewSnipe,
 }: {
-  wallet: Wallet;
+  wallet: LoggedInWallet;
   balances: AccountBalances | null;
   balancesLoading: boolean;
   balancesError: string | null;
@@ -68,77 +68,47 @@ export function AccountCard({
     <Card className="flex flex-col overflow-hidden lg:col-span-2">
       <div className="relative flex-1 overflow-hidden bg-navy px-6 pt-6 pb-5 text-white dark:bg-[#0f2c52]">
         <div className="relative">
-          {wallet.address ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[13px] text-white/70">{wallet.user?.email ?? t(wallet.viaPasskey ? 'Passkey wallet' : 'Your wallet')}</p>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[12px]" title={wallet.address}>
-                    {shortAddress(wallet.address, 5)}
-                  </span>
-                  <CopyButton value={wallet.address} dark />
-                </div>
-              </div>
-
-              <div className="mt-6 flex items-end gap-3">
-                <p className="num text-[40px] leading-none font-semibold tracking-tight sm:text-[44px]">
-                  {firstLoad ? <span className="inline-block h-10 w-40 animate-pulse rounded-lg bg-white/15 align-middle" /> : (usdc ?? xlm)}
-                </p>
-                {!firstLoad && <span className="pb-1 text-[15px] font-medium text-white/70">{usdc ? 'USDC' : 'XLM'}</span>}
-              </div>
-              <p className="num mt-2 text-[13px] text-white/70">
-                {firstLoad
-                  ? t('Loading balances…')
-                  : usdc
-                    ? `${xlm} XLM`
-                    : needsFunding
-                      ? t('Not on testnet yet. Fund it to get started.')
-                      : needsTrustline
-                        ? t('No USDC trustline yet')
-                        : t('Testnet balance')}
-              </p>
-
-              <div className="mt-6 flex flex-wrap gap-5 sm:gap-7">
-                <QuickAction icon="drop" label="Fund" busy={funding} highlight={!!needsFunding} onClick={fund} />
-                <QuickAction icon="plus" label="New snipe" onClick={onNewSnipe} />
-                {needsTrustline && (
-                  <QuickAction icon="link" label="Add USDC" busy={wallet.trustlinePending} onClick={addTrustline} />
-                )}
-                <QuickAction icon="refresh" label="Refresh" busy={balancesLoading} onClick={() => void onRefresh()} />
-                <QuickAction icon="external" label="Explorer" href={explorerAccountUrl(wallet.address)} />
-              </div>
-            </>
-          ) : wallet.connecting ? (
-            <div className="flex items-center gap-3 py-6 text-[15px] text-white/80">
-              <Spinner /> Setting up your wallet…
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] text-white/70">{wallet.user?.email ?? t(wallet.viaPasskey ? 'Passkey wallet' : 'Your wallet')}</p>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[12px]" title={wallet.address}>
+                {shortAddress(wallet.address, 5)}
+              </span>
+              <CopyButton value={wallet.address} dark />
             </div>
-          ) : (
-            <SignedOut
-              title={t('Get a Stellar wallet in one step')}
-              body={t('Sign in with Google, email or a passkey. No seed phrase, no extension. You can still try snipes without it.')}
-              action={
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={wallet.signIn}
-                    className="h-10 rounded-full bg-white px-5 text-sm font-medium text-navy hover:bg-mist"
-                  >
-                    {t('Log in')}
-                  </button>
-                  <button
-                    onClick={onNewSnipe}
-                    className="h-10 rounded-full border border-white/30 px-5 text-sm font-medium text-white hover:bg-white/10"
-                  >
-                    {t('Try a demo snipe')}
-                  </button>
-                </div>
-              }
-              error={wallet.authError}
-            />
-          )}
+          </div>
+
+          <div className="mt-6 flex items-end gap-3">
+            <p className="num text-[40px] leading-none font-semibold tracking-tight sm:text-[44px]">
+              {firstLoad ? <span className="inline-block h-10 w-40 animate-pulse rounded-lg bg-white/15 align-middle" /> : (usdc ?? xlm)}
+            </p>
+            {!firstLoad && <span className="pb-1 text-[15px] font-medium text-white/70">{usdc ? 'USDC' : 'XLM'}</span>}
+          </div>
+          <p className="num mt-2 text-[13px] text-white/70">
+            {firstLoad
+              ? t('Loading balances…')
+              : usdc
+                ? `${xlm} XLM`
+                : needsFunding
+                  ? t('Not on testnet yet. Fund it to get started.')
+                  : needsTrustline
+                    ? t('No USDC trustline yet')
+                    : t('Testnet balance')}
+          </p>
+
+          <div className="mt-6 flex flex-wrap gap-5 sm:gap-7">
+            <QuickAction icon="drop" label="Fund" busy={funding} highlight={!!needsFunding} onClick={fund} />
+            <QuickAction icon="plus" label="New snipe" onClick={onNewSnipe} />
+            {needsTrustline && (
+              <QuickAction icon="link" label="Add USDC" busy={wallet.trustlinePending} onClick={addTrustline} />
+            )}
+            <QuickAction icon="refresh" label="Refresh" busy={balancesLoading} onClick={() => void onRefresh()} />
+            <QuickAction icon="external" label="Explorer" href={explorerAccountUrl(wallet.address)} />
+          </div>
         </div>
       </div>
 
-      {wallet.address && (balancesError || wallet.needsDeviceApproval) && (
+      {(balancesError || wallet.needsDeviceApproval) && (
         <div className="space-y-3 px-6 py-4">
           <DeviceNotice wallet={wallet} />
           {balancesError && <p className="text-[13px] text-negative">Couldn't load balances: {balancesError}</p>}
@@ -188,31 +158,9 @@ function QuickAction({
   );
 }
 
-function SignedOut({
-  title,
-  body,
-  action,
-  error,
-}: {
-  title: string;
-  body: ReactNode;
-  action?: ReactNode;
-  error?: string | null;
-}) {
-  return (
-    <div className="py-2">
-      <p className="text-[13px] text-white/70">{t('Your wallet')}</p>
-      <h2 className="mt-3 max-w-md text-[26px] leading-tight font-semibold tracking-tight">{title}</h2>
-      <p className="mt-2 max-w-md text-[14px] leading-relaxed text-white/75">{body}</p>
-      {action && <div className="mt-5">{action}</div>}
-      {error && <p className="mt-3 text-[13px] text-[#ffc2bf]">{error}</p>}
-    </div>
-  );
-}
-
 // A browser that hasn't held this wallet before needs its key. With social recovery on,
 // Cavos restores it from the login on its own; this shows that happening and the rare way out.
-function DeviceNotice({ wallet }: { wallet: Wallet }) {
+function DeviceNotice({ wallet }: { wallet: LoggedInWallet }) {
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const tried = useRef(false);

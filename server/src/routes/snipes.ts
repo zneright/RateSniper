@@ -6,8 +6,6 @@ import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
 import { isWallet } from '../services/passkey.js';
-import { DEMO_MAX_AMOUNT, DEMO_PLAN_MAX_TOTAL, DemoLimitError, makeDemoRoom } from '../services/demo.js';
-import { callerIp, limiter } from '../security.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { getSnipe, insertSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import { PAIRS, type Pair, type Recipient, type Snipe } from '../types.js';
@@ -16,21 +14,6 @@ export const snipesRouter = Router();
 
 const MAX_AMOUNT = 10_000;
 const MAX_SEND_BY_DAYS = 90;
-
-// per visitor and day, so one person can't use up the demo for everyone
-const guestMakes = limiter(15, 86_400_000);
-const guestFires = limiter(10, 86_400_000);
-
-// Everyone sees the demo list, so keep made-up rates and their made-up savings out of it.
-const farOff = (target: number, rate: number) => Math.abs(target / rate - 1) > 0.2;
-const FAR_OFF = "Demo targets have to be within 20% of today's rate.";
-
-// what's still running, plus the last day's
-function recentDemos(rows: Snipe[]) {
-  const live = new Set(rows.filter((s) => s.status === 'WATCHING' || s.status === 'EXECUTING').map((s) => s.id));
-  const dayAgo = Date.now() - 86_400_000;
-  return rows.filter((s) => live.has(s.id) || (s.planId && live.has(s.planId)) || Date.parse(s.createdAt) > dayAgo);
-}
 
 type Body = Record<string, unknown>;
 
@@ -57,13 +40,12 @@ function parseRecipient(raw: unknown): Recipient | string {
 function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'idempotencyKey'> | string {
   const owner = str(body.owner, 56);
   if (!owner) return 'owner is required';
-  if (owner !== 'guest' && !isWallet(owner)) return 'owner must be a Stellar address or "guest"';
+  if (!isWallet(owner)) return 'owner must be a Stellar address';
 
   const pair = body.pair as Pair;
   if (!PAIRS.includes(pair)) return `pair must be one of ${PAIRS.join(', ')}`;
 
   if (body.kind === 'alert') {
-    if (owner === 'guest') return 'Sign in to set rate alerts, so they have somewhere to go';
     const target = Number(body.targetRate);
     if (!Number.isFinite(target) || target <= 0) return 'targetRate must be a positive number';
     return { kind: 'alert', owner, pair, amount: 0, targetRate: target, recipient: { kind: 'stellar', address: owner } };
@@ -72,7 +54,6 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   const amount = Number(body.amount);
   if (!Number.isFinite(amount) || amount <= 0) return 'amount must be a positive number';
   if (amount > MAX_AMOUNT) return `amount can't exceed ${MAX_AMOUNT} USDC`;
-  if (owner === 'guest' && amount > DEMO_MAX_AMOUNT) return `Demo snipes are capped at ${DEMO_MAX_AMOUNT} USDC. Sign in to send more from your own wallet.`;
 
   const targetRate = Number(body.targetRate);
   if (!Number.isFinite(targetRate) || targetRate <= 0) return 'targetRate must be a positive number';
@@ -88,7 +69,6 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
     if (!Number.isInteger(months) || months < 2 || months > 12) return 'months must be between 2 and 12';
     if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 28) return 'windowDays must be between 1 and 28';
     if (amount * months > MAX_AMOUNT) return `a plan can't hold more than ${MAX_AMOUNT} USDC in total`;
-    if (owner === 'guest' && amount * months > DEMO_PLAN_MAX_TOTAL) return `Demo plans are capped at ${DEMO_PLAN_MAX_TOTAL} USDC in total. Sign in to plan more.`;
     plan = { months, windowDays };
   }
 
@@ -124,11 +104,10 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
 
 snipesRouter.get('/', async (req, res, next) => {
   try {
-    // only the guest demo list is public; a wallet's own list needs its session
-    const owner = str(req.query.owner, 56) || 'guest';
+    const owner = str(req.query.owner, 56);
     if (!(await canActFor(req, owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     const rows = (await listSnipes()).filter((s) => s.owner === owner);
-    res.json((owner === 'guest' ? recentDemos(rows) : rows).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    res.json(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
   } catch (err) {
     next(err);
   }
@@ -142,35 +121,21 @@ snipesRouter.post('/', async (req, res, next) => {
       return;
     }
     if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
-    if (parsed.owner === 'guest') {
-      if (guestMakes(callerIp(req))) return void res.status(429).json({ error: "You've made a lot of demo snipes today. Sign in to keep going." });
-      if (!(await makeDemoRoom(cancelPlan))) return void res.status(429).json({ error: 'The demo is busy right now. Try one of the snipes already watching, or sign in to make your own.' });
-    }
     // best effort: a missing reference rate only means no savings line later
     const now = await getRate(parsed.pair).catch(() => null);
-    if (parsed.owner === 'guest' && now && now.source !== 'fallback' && farOff(parsed.targetRate, now.value)) return void res.status(400).json({ error: FAR_OFF });
     const id = randomUUID();
-    // a signed-in user funds the snipe from their own wallet before it goes live;
-    // guest snipes stay an unfunded demo so the flow can be tried without an account
-    const funded = parsed.owner !== 'guest' && parsed.kind !== 'alert';
+    // only goes live once the owner's own deposit has landed; an alert has nothing to fund
+    const deposit = parsed.kind === 'alert' ? undefined : await planDeposit(id, parsed.amount * (parsed.plan?.months ?? 1));
     const snipe = await insertSnipe({
       ...parsed,
+      plan: parsed.plan && deposit ? { ...parsed.plan, shares: splitShares(deposit.amount, parsed.plan.months) } : undefined,
       id,
-      status: funded ? 'AWAITING_DEPOSIT' : 'WATCHING',
+      status: deposit ? 'AWAITING_DEPOSIT' : 'WATCHING',
       createdAt: new Date().toISOString(),
       idempotencyKey: randomUUID(),
       createdRate: now && now.source !== 'fallback' ? now.value : undefined,
-      deposit: funded ? await planDeposit(id, parsed.kind === 'plan' ? parsed.amount * parsed.plan!.months : parsed.amount) : undefined,
+      deposit,
     });
-    if (snipe.kind === 'plan' && snipe.plan) {
-      if (snipe.deposit) {
-        const withShares = await updateSnipe(snipe.id, { plan: { ...snipe.plan, shares: splitShares(snipe.deposit.amount, snipe.plan.months) } });
-        return void res.status(201).json(withShares);
-      }
-      // a guest plan is live right away, so start its first month now
-      await startNextMonth(snipe.id);
-      return void res.status(201).json(await getSnipe(snipe.id));
-    }
     res.status(201).json(snipe);
   } catch (err) {
     if (err instanceof DepositError) {
@@ -204,7 +169,6 @@ snipesRouter.patch('/:id', async (req, res, next) => {
       floorRate: has('floorRate') ? body.floorRate : snipe.floorRate,
     });
     if (typeof parsed === 'string') return void res.status(400).json({ error: parsed });
-    if (snipe.owner === 'guest' && has('targetRate') && snipe.createdRate && farOff(parsed.targetRate, snipe.createdRate)) return void res.status(400).json({ error: FAR_OFF });
     const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       targetRate: parsed.targetRate,
       recipient: parsed.recipient,
@@ -304,13 +268,9 @@ snipesRouter.post('/:id/simulate', async (req, res, next) => {
       return;
     }
     if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
-    if (snipe.owner === 'guest' && snipe.kind !== 'alert' && snipe.status === 'WATCHING' && guestFires(callerIp(req))) {
-      return void res.status(429).json({ error: "You've run a lot of demo payouts today. Sign in to keep going." });
-    }
     const updated = await executeSnipe(snipe.id, { by: 'demo', reason: 'target', rate: snipe.targetRate });
     res.json(updated);
   } catch (err) {
-    if (err instanceof DemoLimitError) return void res.status(429).json({ error: err.message });
     if (err instanceof SnipeStateError) {
       res.status(409).json({ error: err.message });
       return;

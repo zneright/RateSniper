@@ -97,7 +97,7 @@ export interface Snipe {
   payout?: PayoutReceipt;
   error?: string;
   failedAt?: string;
-  // missing on guest snipes: those are an unfunded demo
+  // missing on alerts, which send nothing
   deposit?: Deposit;
   // set once money is owed back: the snipe was cancelled, or its payout was refused for good
   refundKey?: string;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { getLang, t } from '../i18n';
 import { RateChart } from '../components/RateChart';
 import { Icon } from '../components/Icon';
@@ -11,9 +11,6 @@ import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/
 import type { HistoryRange, Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
 
 const MAX_AMOUNT = 10_000;
-// unfunded demo snipes pay out of a shared wallet, so the server keeps them small
-const GUEST_MAX_AMOUNT = 5;
-const GUEST_PLAN_MAX_TOTAL = 15;
 
 type RecipientKind = Recipient['kind'];
 
@@ -68,12 +65,10 @@ function validate(f: FormState): Errors {
 
 export function CreateSnipe({
   rates,
-  signedIn,
   cantSign,
   onCreate,
 }: {
   rates: RateMap;
-  signedIn: boolean;
   // signed in, but this browser doesn't hold the wallet key
   cantSign?: boolean;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
@@ -109,26 +104,11 @@ export function CreateSnipe({
     if (mode === 'alert') return all.target ? { target: all.target } : {};
     // a plan's deadline comes from its watch window
     if (mode === 'plan') delete all.sendBy;
-    const amt = Number(form.amount);
-    if (!signedIn && !all.amount && amt > 0) {
-      if (mode === 'plan' && amt * months > GUEST_PLAN_MAX_TOTAL) all.amount = t('Demo plans are capped at {n} USDC in total. Sign in to plan more.', { n: GUEST_PLAN_MAX_TOTAL });
-      else if (amt > GUEST_MAX_AMOUNT) all.amount = t('Demo snipes are capped at {n} USDC. Sign in to send more from your own wallet.', { n: GUEST_MAX_AMOUNT });
-    }
     return all;
-  }, [form, mode, signedIn, months]);
+  }, [form, mode]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
-
-  // Until someone types an amount, keep the prefilled one inside the demo limit for guests.
-  const [prefill] = useState(form.amount);
-  const [amountTouched, setAmountTouched] = useState(false);
-  useEffect(() => {
-    if (amountTouched) return;
-    const cap = signedIn ? MAX_AMOUNT : mode === 'plan' ? Math.min(GUEST_MAX_AMOUNT, Math.floor(GUEST_PLAN_MAX_TOTAL / months)) : GUEST_MAX_AMOUNT;
-    const amount = Number(prefill) > cap ? String(cap) : prefill;
-    setForm((f) => (f.amount === amount ? f : { ...f, amount }));
-  }, [amountTouched, prefill, signedIn, mode, months]);
 
   const changePair = (pair: Pair) =>
     setForm((f) => ({ ...f, pair, target: '', floor: '', bank: PAIR_BY_ID[pair].banks[0] }));
@@ -139,7 +119,7 @@ export function CreateSnipe({
   const gap = target > 0 && current ? ((target - current) / current) * 100 : undefined;
   const xlmUsd = rates['XLM/USD']?.value;
   const total = mode === 'plan' ? amount * months : amount;
-  const depositXlm = signedIn && total > 0 && xlmUsd ? total / xlmUsd : undefined;
+  const depositXlm = total > 0 && xlmUsd ? total / xlmUsd : undefined;
   const localPayout = info.base === 'USD' && amount > 0 && target > 0 ? amount * target : undefined;
 
   const submit = async (e: FormEvent) => {
@@ -225,10 +205,7 @@ export function CreateSnipe({
                   step="0.01"
                   placeholder="0.00"
                   value={form.amount}
-                  onChange={(e) => {
-                    setAmountTouched(true);
-                    set('amount', e.target.value);
-                  }}
+                  onChange={(e) => set('amount', e.target.value)}
                   aria-invalid={!!show('amount')}
                   className="num w-full min-w-0 bg-transparent text-[30px] font-semibold tracking-tight text-fg outline-none placeholder:text-line-strong"
                 />
@@ -241,7 +218,7 @@ export function CreateSnipe({
                 <p className="mt-1 text-xs text-negative">{t(show('amount')!)}</p>
               ) : (
                 <p className="mt-1 text-xs text-faint">
-                  {signedIn ? t('You deposit the XLM equivalent from your wallet.') : t('Demo snipes go up to {n} USDC. Sign in to fund bigger ones from your own wallet.', { n: GUEST_MAX_AMOUNT })}
+                  {t('You deposit the XLM equivalent from your wallet.')}
                 </p>
               )}
             </div>
@@ -551,13 +528,7 @@ export function CreateSnipe({
                 {formatAmount(localPayout)}
               </Row>
             )}
-            {mode === 'alert' ? null : signedIn ? (
-              <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>
-            ) : (
-              <Row label="Deposit|noun">
-                <span className="font-normal text-muted">{t('None, demo snipe')}</span>
-              </Row>
-            )}
+            {mode !== 'alert' && <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>}
             {mode === 'send' && form.sendBy && !errors.sendBy && (
               <Row label="Or send by">{new Date(form.sendBy).toLocaleString(getLang() === 'fil' ? 'fil-PH' : getLang(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Row>
             )}
@@ -581,12 +552,9 @@ export function CreateSnipe({
             </p>
           )}
           <div className="border-t border-line px-5 py-4">
-            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign || (mode === 'alert' && !signedIn)}>
-              {t(mode === 'alert' ? 'Set alert' : mode === 'plan' ? (signedIn ? 'Create plan and deposit' : 'Create demo plan') : signedIn ? 'Create and deposit' : 'Create demo snipe')}
+            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign}>
+              {t(mode === 'alert' ? 'Set alert' : mode === 'plan' ? 'Create plan and deposit' : 'Create and deposit')}
             </Button>
-            {mode === 'alert' && !signedIn && (
-              <p className="mt-3 text-xs text-warn">{t('Sign in first. Alerts belong to your wallet so they can reach your Telegram.')}</p>
-            )}
             {cantSign && (
               <p className="mt-3 text-xs text-warn">{t("This browser can't sign for your wallet yet. See the note on the Home page.")}</p>
             )}
@@ -596,9 +564,7 @@ export function CreateSnipe({
                 ? t('Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.')
                 : mode === 'plan'
                 ? t("One deposit covers all {n} months. Month 1 starts as soon as it lands, then one a month. Cancelling refunds the months that haven't started.", { n: months })
-                : signedIn
-                ? t('Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.')
-                : t('Runs on our server, so it still fires if you close this tab. One payout per snipe.')}
+                : t('Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.')}
             </p>
           </div>
         </Card>

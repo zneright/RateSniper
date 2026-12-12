@@ -5,7 +5,8 @@ import type { Wallet } from '../hooks/useWallet';
 import { Button } from './ui';
 
 // The browser's own dialog element: it traps focus and closes on Escape.
-export function SignInDialog({ wallet }: { wallet: Wallet }) {
+// onDismiss: they closed it without logging in.
+export function SignInDialog({ wallet, onDismiss }: { wallet: Wallet; onDismiss: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { open, close, passkey } = wallet.signInDialog;
   const supported = passkeysSupported();
@@ -17,6 +18,11 @@ export function SignInDialog({ wallet }: { wallet: Wallet }) {
     if (!open && el.open) el.close();
   }, [open]);
 
+  const dismiss = () => {
+    close();
+    onDismiss();
+  };
+
   const finish = async (go: () => Promise<boolean>) => {
     if (await go()) close();
   };
@@ -25,9 +31,10 @@ export function SignInDialog({ wallet }: { wallet: Wallet }) {
     <dialog
       ref={ref}
       aria-labelledby="sign-in-title"
-      onClose={close}
-      onCancel={(e) => passkey.busy && e.preventDefault()}
-      onClick={(e) => e.target === ref.current && !passkey.busy && close()}
+      // the event comes a moment late, so skip it if the window is open again by then
+      onClose={() => !ref.current?.open && close()}
+      onCancel={(e) => (passkey.busy ? e.preventDefault() : dismiss())}
+      onClick={(e) => e.target === ref.current && !passkey.busy && dismiss()}
       className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-fg backdrop:bg-black/50"
     >
       <div className="p-6">
@@ -35,7 +42,7 @@ export function SignInDialog({ wallet }: { wallet: Wallet }) {
           <h2 id="sign-in-title" className="text-[20px] font-bold tracking-tight">
             {t('Log in')}
           </h2>
-          <button onClick={close} disabled={!!passkey.busy} aria-label={t('Close')} className="-mr-2 flex size-8 items-center justify-center rounded-full text-[20px] leading-none text-muted hover:bg-raised hover:text-fg disabled:opacity-40">
+          <button onClick={dismiss} disabled={!!passkey.busy} aria-label={t('Close')} className="-mr-2 flex size-8 items-center justify-center rounded-full text-[20px] leading-none text-muted hover:bg-raised hover:text-fg disabled:opacity-40">
             ×
           </button>
         </div>
@@ -72,9 +79,9 @@ export function SignInDialog({ wallet }: { wallet: Wallet }) {
           <p className="text-[13px] text-muted">{t("This browser doesn't support passkeys.")}</p>
         )}
 
-        {passkey.error && (
+        {(passkey.error ?? wallet.authError) && (
           <p role="alert" className="mt-3 text-[13px] text-negative">
-            {t(passkey.error)}
+            {t(passkey.error ?? wallet.authError ?? '')}
           </p>
         )}
       </div>

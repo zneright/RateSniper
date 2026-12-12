@@ -6,8 +6,7 @@ import { createLinkCode, linkStatus, notifyOwner, telegramEnabled, unlink } from
 
 export const telegramRouter = Router();
 
-// Alerts follow a wallet, so guests (one shared demo owner) can't link,
-// and only the signed-in wallet itself can see or change its link.
+// Alerts follow a wallet, and only the signed-in wallet itself can see or change its link.
 async function ownerOf(value: unknown, req: Request): Promise<string | null> {
   if (typeof value !== 'string' || !isWallet(value)) return null;
   return (await sessionAccount(req)) === value ? value : null;

@@ -24,9 +24,9 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 
 ### Try it in a minute
 
-1. Open https://rate-sniper.vercel.app and press **Set this snipe** on the converter (or **Try a demo snipe** at the bottom of the page).
-2. Create the snipe. Guest snipes skip the deposit, so this takes a few seconds.
-3. Go to **Snipes** and press **Simulate rate hit**. The real payout runs through Fystack and you get a stellar.expert link in about five seconds.
+1. Open https://rate-sniper.vercel.app, press **Log in** and pick Google, email or a passkey. You get a Stellar testnet wallet.
+2. Press **Fund** for 10,000 free test XLM, then make a snipe and press **Create and deposit**.
+3. Go to **Snipes** and press **Simulate rate hit**. Your deposit goes out through Fystack and you get a stellar.expert link in about five seconds.
 
 The server runs on Render's free plan and can take up to a minute to wake up on the first visit.
 
@@ -51,7 +51,7 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - Not ready to send? Switch New snipe to **Just alert me**. You pick a pair and a target, nothing is deposited, and when the oracle gets there you get a Telegram message and a notice in the app. Alerts belong to a signed-in wallet so they have somewhere to go.
 - Changed your mind? **Edit** a waiting snipe to move the target, the deadline, the stop-loss or the recipient without cancelling and depositing again. The amount stays fixed because it is already deposited, and an edit is refused once a payout has started.
 - The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Home screen adds those up.
-- Abuse limits: per-IP rate limits on sign-in, writes and demo payouts; guest demo snipes are capped at 5 USDC (15 for a plan) and 150 USDC a day across all visitors, however they fire. A demo payout never goes out if it would cut into deposits that belong to users.
+- Nothing is paid without a deposit. The dashboard needs a login, every request about a snipe needs that wallet's session, and the server refuses to pay out any snipe whose deposit hasn't landed on Stellar. Sign-in, writes and demo payouts are also rate limited per visitor.
 - The app speaks **English, Español, Filipino and Türkçe**: the landing page, every screen, receipts and the family message. It picks your browser's language the first time and remembers what you choose from the globe menu. Telegram alerts arrive in the language you had when you connected the bot.
 - Every payout gets a **receipt page** you can share (`/#/r/<id>`): the amount in pesos or lira, the rate, why it sent, what waiting saved, and the Stellar transaction. The recipient is masked ("Maria · GCash ••4567") and nothing about the sender is shown. It has a Share button, a copy link, and a ready-made message for your family. Telegram payout alerts link to it.
 - You get the transaction link. The app shows a toast if it happens while you have it open, and if you connected Telegram, a message on your phone with the rate, the amount and what waiting saved you.
@@ -62,7 +62,7 @@ Recipients can be a Stellar address or a bank account. Bank payouts settle on St
 
 ### For judges: demo mode
 
-Waiting for USD/PHP to move is no fun in a five-minute review. You can try it without signing in: guest snipes skip the deposit and are labelled as an unfunded demo. Open **Snipes** and press **Simulate rate hit**. It tells the server to act as if the oracle just printed your target, and runs the **real** payout path: the same Fystack withdrawal, the same on-chain transaction. You'll see "Paid in 4.8s" with a stellar.expert link you can open.
+Waiting for USD/PHP to move is no fun in a five-minute review. Log in, fund the wallet with free test XLM and deposit into a snipe. Then open **Snipes** and press **Simulate rate hit**. It tells the server to act as if the oracle just printed your target, and runs the **real** payout path: the same Fystack withdrawal, the same on-chain transaction. You'll see "Paid in 4.8s" with a stellar.expert link you can open.
 
 ## How it's built
 
@@ -102,7 +102,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 
 ### Things I spent time on
 
-- **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it. Guest demo snipes stay open so the flow can be tried without an account.
+- **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it.
 - **Passkey wallets without trusting the relay.** A passkey wallet can't pay fees, so the server submits for it, but only two things: a new wallet running the known Passkey Kit code, and a transfer that matches a snipe's deposit exactly. The wallet contract checks the passkey signature itself, so the server can't move its funds. Passkey sign-in checks the site, a one-time challenge and the signature against the key used to create the wallet.
 - **Refunds to a passkey wallet take two transfers.** Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
@@ -168,7 +168,7 @@ Nothing to set up, but a passkey belongs to the domain it was made on: one from 
 2. Put it in `server/.env` as `TELEGRAM_BOT_TOKEN` and restart the server. The log says `[telegram] polling as @yourbot`.
 3. Sign in to RateSniper, and on the Home screen press **Connect Telegram**. It opens the bot with a one-time code; press **Start** and the page shows **On**. **Send test** checks it end to end.
 
-Messages go out when a deposit confirms, a snipe pays out, a refund lands, or something fails. Send `/stop` to the bot to turn them off. The server long-polls Telegram rather than using a webhook, so it works the same on your laptop and on Render, but only one server can use a given bot at a time. Guests can't connect: alerts follow a wallet, and all guests share one demo owner.
+Messages go out when a deposit confirms, a snipe pays out, a refund lands, or something fails. Send `/stop` to the bot to turn them off. The server long-polls Telegram rather than using a webhook, so it works the same on your laptop and on Render, but only one server can use a given bot at a time. You need to be logged in to connect: alerts follow a wallet.
 
 With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If Fystack errors, the payout falls back to the testnet treasury, and the receipt notes it. Set `PAYOUT_PROVIDER=fystack` to turn off the fallback.
 

@@ -9,9 +9,9 @@ import { useHealth } from './hooks/useHealth';
 import { useRates } from './hooks/useRates';
 import { useSession } from './hooks/useSession';
 import { useSnipes } from './hooks/useSnipes';
-import { useWallet } from './hooks/useWallet';
+import { useWallet, type LoggedInWallet } from './hooks/useWallet';
 import { useLang } from './i18n';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
 import { Snipes } from './views/Snipes';
 import { Vault } from './views/Vault';
@@ -21,7 +21,6 @@ const Receipt = lazy(() => import('./views/Receipt'));
 
 export default function App() {
   const [view, go] = useHashView();
-  const [loginAsked, setLoginAsked] = useState(false);
   useLang(); // re-render everything when the language changes
   if (view === 'receipt') {
     return (
@@ -30,58 +29,83 @@ export default function App() {
       </Suspense>
     );
   }
-  if (view === 'home') {
-    return (
-      <Suspense
-        fallback={
-          <div className="grid min-h-screen place-items-center bg-bg">
-            <LogoLoader />
-          </div>
-        }
-      >
-        <Landing
-          onLogin={() => {
-            setLoginAsked(true);
-            go('vault');
-          }}
-          onTryDemo={() => go('new')}
-        />
-      </Suspense>
-    );
-  }
-  return <AppShell view={view} go={go} loginAsked={loginAsked} onLoginShown={() => setLoginAsked(false)} />;
+  return <Site view={view} go={go} />;
 }
 
-// the app proper; its hooks (wallet, polling) only run once someone opens it
-function AppShell({
-  view,
-  go,
-  loginAsked,
-  onLoginShown,
-}: {
-  view: Exclude<View, 'home' | 'receipt'>;
-  go: (v: View) => void;
-  loginAsked: boolean;
-  onLoginShown: () => void;
-}) {
+type AppView = Exclude<View, 'home' | 'receipt'>;
+
+const Loading = () => (
+  <div className="grid min-h-screen place-items-center bg-bg">
+    <LogoLoader />
+  </div>
+);
+
+// The landing page, with the login window floating over it. The dashboard is only ever
+// rendered for someone who is logged in, whatever address they typed.
+function Site({ view, go }: { view: AppView | 'home'; go: (v: View) => void }) {
+  const wallet = useWallet();
+  const { address, connecting } = wallet;
+  // where to go once the login they just started is done
+  const [next, setNext] = useState<AppView | null>(null);
+  const loggingOut = useRef(false);
+
+  const enter = (to: AppView) => {
+    if (address) return go(to);
+    setNext(to);
+    wallet.signIn(to);
+  };
+
+  useEffect(() => {
+    if (!address || !next) return;
+    setNext(null);
+    go(next);
+  }, [address, next, go]);
+
+  // opened a dashboard link while logged out: same landing page, login window open
+  const locked = view !== 'home' && !address && !connecting;
+  const openLogin = useRef(wallet.signIn);
+  openLogin.current = wallet.signIn;
+  useEffect(() => {
+    if (view === 'home') loggingOut.current = false;
+    if (locked && !loggingOut.current) openLogin.current(view);
+  }, [locked, view]);
+
+  if (address && view !== 'home') {
+    const signOut = () => {
+      loggingOut.current = true;
+      go('home');
+      return wallet.signOut();
+    };
+    return <Dashboard view={view} go={go} wallet={{ ...wallet, address, signOut }} />;
+  }
+  if (!address && connecting && (view !== 'home' || (next && wallet.isAuthenticated))) return <Loading />;
+  return (
+    <Suspense fallback={<Loading />}>
+      <Landing loggedIn={Boolean(address)} onLogin={() => enter('vault')} onSnipe={() => enter('new')} />
+      <SignInDialog
+        wallet={wallet}
+        onDismiss={() => {
+          setNext(null);
+          if (view !== 'home') go('home');
+        }}
+      />
+    </Suspense>
+  );
+}
+
+// its hooks (balance, snipes, polling) only run for a logged-in wallet
+function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void; wallet: LoggedInWallet }) {
   useEffect(() => {
     document.title = 'RateSniper';
   }, []);
   const { status: apiStatus, health } = useHealth();
   const { rates, status: feedStatus, oracleTime } = useRates();
-  const wallet = useWallet();
-  // came from a Log in button on the landing page; someone already logged in just lands here
-  useEffect(() => {
-    if (!loginAsked || wallet.connecting) return;
-    if (!wallet.address) wallet.signIn();
-    onLoginShown();
-  }, [loginAsked, wallet, onLoginShown]);
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
   // a signed-in wallet proves it holds its key before the server shows or changes its snipes
   const session = useSession(wallet.address, wallet.signXdr, wallet.walletReady && !wallet.connecting && !wallet.needsDeviceApproval);
   const gate = useMemo(
     () => ({
-      ready: !wallet.address || session.ready,
+      ready: session.ready,
       message:
         session.state === 'blocked'
           ? "This browser can't sign for your wallet, so your snipes stay private here. Open RateSniper in the browser you first signed in with."
@@ -90,10 +114,9 @@ function AppShell({
             : null,
       retry: session.retry,
     }),
-    [wallet.address, session.ready, session.state, session.error, session.retry],
+    [session.ready, session.state, session.error, session.retry],
   );
-  // no wallet yet: snipes go under a shared guest owner so the demo still works
-  const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signDeposit : undefined, gate);
+  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate);
   const { snipes, create, simulate, cancel, fund, edit, nextMonth, pending } = snipeState;
 
   // a deposit or refund just landed, so don't wait for the next balance poll
@@ -113,7 +136,6 @@ function AppShell({
       apiStatus={apiStatus}
       watchingCount={watchingCount}
     >
-        <SignInDialog wallet={wallet} />
         {view === 'vault' && (
           <Vault
             account={
@@ -136,7 +158,6 @@ function AppShell({
         {view === 'new' && (
           <CreateSnipe
             rates={rates}
-            signedIn={Boolean(wallet.address)}
             cantSign={wallet.needsDeviceApproval}
             onCreate={async (draft) => {
               await create(draft);

@@ -43,7 +43,7 @@ function range24h(points: PricePoint[]) {
   return { lo: Math.min(...vs), hi: Math.max(...vs) };
 }
 
-export default function Landing({ onLogin, onTryDemo }: { onLogin: () => void; onTryDemo: () => void }) {
+export default function Landing({ loggedIn, onLogin, onSnipe }: { loggedIn: boolean; onLogin: () => void; onSnipe: () => void }) {
   const { rates, status } = useRates();
   const { points } = useRateHistory('USD/PHP', '24h');
   const php = rates['USD/PHP']?.value;
@@ -56,13 +56,13 @@ export default function Landing({ onLogin, onTryDemo }: { onLogin: () => void; o
 
   return (
     <div className="min-h-screen bg-bg text-fg">
-      <Nav onLogin={onLogin} />
-      <Hero php={php} live={live} points={points} onLogin={onLogin} onSnipe={onTryDemo} />
+      <Nav loggedIn={loggedIn} onLogin={onLogin} />
+      <Hero php={php} live={live} points={points} loggedIn={loggedIn} onLogin={onLogin} onSnipe={onSnipe} />
       <Market rates={rates} points={points} php={php} />
       <HowItWorks php={php} />
       <Features />
       <Safety />
-      <Closing onLogin={onLogin} onTryDemo={onTryDemo} />
+      <Closing loggedIn={loggedIn} onLogin={onLogin} />
       <Footer />
     </div>
   );
@@ -101,7 +101,7 @@ function scrollTo(e: React.MouseEvent<HTMLAnchorElement>) {
   document.querySelector(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function Nav({ onLogin }: { onLogin: () => void }) {
+function Nav({ loggedIn, onLogin }: { loggedIn: boolean; onLogin: () => void }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
       <Container className="flex h-16 items-center gap-4 sm:gap-8">
@@ -125,7 +125,7 @@ function Nav({ onLogin }: { onLogin: () => void }) {
           </div>
           <ThemeToggle />
           <button onClick={onLogin} className="h-10 shrink-0 rounded-full bg-accent px-4 text-[14px] font-semibold whitespace-nowrap text-white hover:brightness-110 press sm:px-5">
-            {t('Log in')}
+            {t(loggedIn ? 'Your wallet' : 'Log in')}
           </button>
         </div>
       </Container>
@@ -137,12 +137,14 @@ function Hero({
   php,
   live,
   points,
+  loggedIn,
   onLogin,
   onSnipe,
 }: {
   php?: number;
   live: boolean;
   points: PricePoint[];
+  loggedIn: boolean;
   onLogin: () => void;
   onSnipe: () => void;
 }) {
@@ -164,7 +166,7 @@ function Hero({
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <button onClick={onLogin} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
-              {t('Log in')}
+              {t(loggedIn ? 'Your wallet' : 'Log in')}
             </button>
             <a
               href="#how"
@@ -278,7 +280,7 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
       <button onClick={go} className="mt-5 h-12 w-full rounded-full bg-fg text-[15px] font-semibold text-bg hover:opacity-90 press">
         {t('Set this snipe')}
       </button>
-      <p className="mt-3 text-center text-[12px] text-faint">{t('No sign-in needed to try it.')}</p>
+      <p className="mt-3 text-center text-[12px] text-faint">{t('Log in to set it. Test money is free.')}</p>
     </div>
   );
 }
@@ -450,7 +452,7 @@ function Features() {
       <Container className="py-24" reveal>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="max-w-xl text-[34px] leading-tight font-bold tracking-tight sm:text-[40px]">{t('Built for people who send every month')}</h2>
-          <p className="max-w-sm text-[15px] leading-relaxed text-muted">{t('Everything here works today on Stellar testnet. Try any of it without signing in.')}</p>
+          <p className="max-w-sm text-[15px] leading-relaxed text-muted">{t('Everything here works today on Stellar testnet, with free test money.')}</p>
         </div>
         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(([icon, title, body]) => (
@@ -514,7 +516,7 @@ function Safety() {
   );
 }
 
-function Closing({ onLogin, onTryDemo }: { onLogin: () => void; onTryDemo: () => void }) {
+function Closing({ loggedIn, onLogin }: { loggedIn: boolean; onLogin: () => void }) {
   return (
     <section>
       <Container className="py-20" reveal>
@@ -527,10 +529,7 @@ function Closing({ onLogin, onTryDemo }: { onLogin: () => void; onTryDemo: () =>
             </div>
             <div className="flex flex-wrap gap-3">
               <button onClick={onLogin} className="h-12 rounded-full bg-white px-7 text-[15px] font-semibold text-navy hover:bg-white/90 press">
-                {t('Log in')}
-              </button>
-              <button onClick={onTryDemo} className="h-12 rounded-full border border-white/30 px-7 text-[15px] font-semibold text-white hover:bg-white/10 press">
-                {t('Try a demo snipe')}
+                {t(loggedIn ? 'Your wallet' : 'Log in')}
               </button>
             </div>
           </div>

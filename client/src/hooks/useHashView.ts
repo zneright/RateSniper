@@ -9,8 +9,8 @@ const VIEWS: View[] = ['home', 'vault', 'new', 'snipes'];
 const AFTER_LOGIN = 'rs:after-login';
 const AFTER_LOGIN_TTL = 10 * 60_000;
 
-export function markSigningIn() {
-  sessionStorage.setItem(AFTER_LOGIN, String(Date.now()));
+export function markSigningIn(to: View = 'vault') {
+  sessionStorage.setItem(AFTER_LOGIN, `${Date.now()} ${to}`);
 }
 
 // a shared receipt link: #/r/<snipe id>
@@ -22,9 +22,10 @@ function read(): View {
   if (receiptId()) return 'receipt';
   const v = window.location.hash.replace(/^#\/?/, '') as View;
   if (VIEWS.includes(v)) return v;
-  const started = Number(sessionStorage.getItem(AFTER_LOGIN));
+  const [started, to] = (sessionStorage.getItem(AFTER_LOGIN) ?? '').split(' ');
   sessionStorage.removeItem(AFTER_LOGIN);
-  return started && Date.now() - started < AFTER_LOGIN_TTL ? 'vault' : 'home';
+  if (!started || Date.now() - Number(started) >= AFTER_LOGIN_TTL) return 'home';
+  return VIEWS.includes(to as View) ? (to as View) : 'vault';
 }
 
 export function useHashView() {

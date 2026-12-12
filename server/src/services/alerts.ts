@@ -118,7 +118,6 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
 export function startAlerts() {
   if (!telegramEnabled()) return;
   onSnipeChange((prev, next) => {
-    if (next.owner === 'guest') return;
     // decide once in English, then write it in the wallet's language
     if (alertFor(prev, next)) void notifyOwner(next.owner, (lang) => alertFor(prev, next, lang) ?? '');
   });

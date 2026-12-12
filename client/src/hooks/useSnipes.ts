@@ -211,12 +211,6 @@ export function useSnipes(
       } else if (snipe.status === 'AWAITING_DEPOSIT') {
         // not awaited: the form moves on to the list, where the row shows the deposit going through
         void fund(snipe.id);
-      } else {
-        toast({
-          tone: 'ok',
-          title: 'Demo snipe is live',
-          body: t('Watching {pair} for {rate}.', { pair: snipe.pair, rate: formatRate(snipe.pair, snipe.targetRate) }) + ' ' + t('Sign in to fund snipes with your own wallet.'),
-        });
       }
       return snipe;
     },
