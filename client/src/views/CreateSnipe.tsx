@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { getLang, t } from '../i18n';
 import { RateChart } from '../components/RateChart';
 import { Icon } from '../components/Icon';
@@ -120,6 +120,16 @@ export function CreateSnipe({
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+  // Until someone types an amount, keep the prefilled one inside the demo limit for guests.
+  const [prefill] = useState(form.amount);
+  const [amountTouched, setAmountTouched] = useState(false);
+  useEffect(() => {
+    if (amountTouched) return;
+    const cap = signedIn ? MAX_AMOUNT : mode === 'plan' ? Math.min(GUEST_MAX_AMOUNT, Math.floor(GUEST_PLAN_MAX_TOTAL / months)) : GUEST_MAX_AMOUNT;
+    const amount = Number(prefill) > cap ? String(cap) : prefill;
+    setForm((f) => (f.amount === amount ? f : { ...f, amount }));
+  }, [amountTouched, prefill, signedIn, mode, months]);
+
   const changePair = (pair: Pair) =>
     setForm((f) => ({ ...f, pair, target: '', floor: '', bank: PAIR_BY_ID[pair].banks[0] }));
 
@@ -215,7 +225,10 @@ export function CreateSnipe({
                   step="0.01"
                   placeholder="0.00"
                   value={form.amount}
-                  onChange={(e) => set('amount', e.target.value)}
+                  onChange={(e) => {
+                    setAmountTouched(true);
+                    set('amount', e.target.value);
+                  }}
                   aria-invalid={!!show('amount')}
                   className="num w-full min-w-0 bg-transparent text-[30px] font-semibold tracking-tight text-fg outline-none placeholder:text-line-strong"
                 />
