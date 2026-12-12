@@ -590,7 +590,7 @@ export function CreateSnipe({
             {cantSign && (
               <p className="mt-3 text-xs text-warn">{t("This browser can't sign for your wallet yet. See the note on the Home page.")}</p>
             )}
-            {submitError && <p className="mt-3 text-xs text-negative">{submitError}</p>}
+            {submitError && <p className="mt-3 text-xs text-negative">{t(submitError)}</p>}
             <p className="mt-3 text-xs leading-relaxed text-faint">
               {mode === 'alert'
                 ? t('Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.')

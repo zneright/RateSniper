@@ -433,6 +433,7 @@ const dict: Record<string, string> = {
   "The demo wallet is running low. Sign in to fund your own snipe.": "Paubos na ang laman ng demo wallet. Mag-sign in para pondohan ang sarili mong snipe.",
   "You've made a lot of demo snipes today. Sign in to keep going.": "Marami ka nang nagawang demo snipe ngayong araw. Mag-sign in para magpatuloy.",
   "You've run a lot of demo payouts today. Sign in to keep going.": "Marami ka nang pinatakbong demo payout ngayong araw. Mag-sign in para magpatuloy.",
+  "Demo targets have to be within 20% of today's rate.": "Dapat nasa loob ng 20% ng rate ngayong araw ang target sa demo.",
 };
 
 export default dict;

@@ -433,6 +433,7 @@ const dict: Record<string, string> = {
   "The demo wallet is running low. Sign in to fund your own snipe.": "A la billetera demo le queda poco saldo. Inicia sesión para fondear tu propio snipe.",
   "You've made a lot of demo snipes today. Sign in to keep going.": "Hoy creaste muchos snipes demo. Inicia sesión para continuar.",
   "You've run a lot of demo payouts today. Sign in to keep going.": "Hoy hiciste muchos pagos demo. Inicia sesión para continuar.",
+  "Demo targets have to be within 20% of today's rate.": "En la demo, el objetivo debe estar a menos del 20% del tipo de cambio de hoy.",
 };
 
 export default dict;

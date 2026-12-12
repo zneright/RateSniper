@@ -433,6 +433,7 @@ const dict: Record<string, string> = {
   "The demo wallet is running low. Sign in to fund your own snipe.": "Demo cüzdanının bakiyesi azaldı. Kendi snipe'ını fonlamak için giriş yap.",
   "You've made a lot of demo snipes today. Sign in to keep going.": "Bugün çok sayıda demo snipe oluşturdun. Devam etmek için giriş yap.",
   "You've run a lot of demo payouts today. Sign in to keep going.": "Bugün çok sayıda demo ödeme çalıştırdın. Devam etmek için giriş yap.",
+  "Demo targets have to be within 20% of today's rate.": "Demo hedefi bugünkü kurun en fazla %20 uzağında olabilir.",
 };
 
 export default dict;
