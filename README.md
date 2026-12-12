@@ -48,6 +48,7 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
 - The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Home screen adds those up.
 - You get the transaction link. The app shows a toast if it happens while you have it open, and if you connected Telegram, a message on your phone with the rate, the amount and what waiting saved you.
+- While you type a target, the form tells you how often the market actually got there recently ("Reached twice in the last 24 hours, most recently 3h ago", or how far below it the high was). Watching snipes show the same for the past week. It's past prices from the oracle history, never a forecast.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
 Recipients can be a Stellar address or a bank account. Bank payouts settle on Stellar into an off-ramp account. The last step into the actual bank is simulated, because this is all sandbox.

@@ -3,6 +3,9 @@ import { Icon } from '../components/Icon';
 import { LogoLoader } from '../components/Logo';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
 import { PageTitle } from './Vault';
+import { useRateHistory } from '../hooks/useRateHistory';
+import { reachOf, reachShort } from '../lib/reach';
+import type { PricePoint } from '../lib/types';
 import {
   REASON_LABEL,
   describeRecipient,
@@ -60,6 +63,10 @@ export function Snipes({
   );
   const nextUp = sorted.find((s) => s.status === 'WATCHING');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
+  // a week of history per pair, for the "reached N times" line on watching snipes
+  const php = useRateHistory('USD/PHP', '7d');
+  const tryHist = useRateHistory('USD/TRY', '7d');
+  const week: Record<string, PricePoint[]> = { 'USD/PHP': php.points, 'USD/TRY': tryHist.points };
 
   const simulate = async (id: string) => {
     setDemo(null);
@@ -209,7 +216,7 @@ export function Snipes({
                       <span className="num ml-auto text-[12px] text-faint">{formatDateTime(s.createdAt)}</span>
                     </div>
 
-                    {s.status === 'WATCHING' && <Progress snipe={s} rate={rates[s.pair]?.value} />}
+                    {s.status === 'WATCHING' && <Progress snipe={s} rate={rates[s.pair]?.value} week={week[s.pair]} />}
 
                     <Timeline snipe={s} />
 
@@ -246,8 +253,9 @@ export function Snipes({
 }
 
 // How far the rate has travelled from where it was when the snipe was set to the target.
-function Progress({ snipe: s, rate }: { snipe: Snipe; rate?: number }) {
+function Progress({ snipe: s, rate, week }: { snipe: Snipe; rate?: number; week?: PricePoint[] }) {
   if (!rate) return null;
+  const reach = week ? reachOf(week, s.targetRate) : null;
   const start = s.createdRate ?? rate;
   const span = s.targetRate - start;
   const pct = span <= 0 ? 100 : Math.max(0, Math.min(100, ((rate - start) / span) * 100));
@@ -266,6 +274,7 @@ function Progress({ snipe: s, rate }: { snipe: Snipe; rate?: number }) {
         ) : (
           <>
             Now {formatRate(s.pair, rate)} · {formatPct(gap)} to go
+            {reach && <span className="text-faint"> · {reachShort(reach)}</span>}
           </>
         )}
       </p>

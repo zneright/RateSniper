@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../components/ui';
 import { PageTitle } from './Vault';
 import { useRateHistory } from '../hooks/useRateHistory';
+import { reachOf, reachSentence } from '../lib/reach';
 import { PAIRS, PAIR_BY_ID } from '../lib/pairs';
 import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/format';
 import type { HistoryRange, Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
@@ -94,6 +95,7 @@ export function CreateSnipe({
   const current = rates[form.pair]?.value;
   const [range, setRange] = useState<HistoryRange>('24h');
   const history = useRateHistory(form.pair, range);
+  const reach = useMemo(() => reachOf(history.points, Number(form.target)), [history.points, form.target]);
   const errors = useMemo(() => validate(form), [form]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
@@ -230,6 +232,12 @@ export function CreateSnipe({
                   'Waiting for the oracle…'
                 )}
               </p>
+              {!show('target') && reach && (
+                <p className="mt-1 text-xs text-muted sm:pl-10">
+                  <span className={reach.hits > 0 ? 'text-fg' : undefined}>{reachSentence(form.pair, target, reach, range)}</span>{' '}
+                  <span className="text-faint">Past prices only, not a forecast.</span>
+                </p>
+              )}
             </div>
 
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
