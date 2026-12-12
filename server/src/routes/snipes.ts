@@ -4,16 +4,17 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
 import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
-import { buildDeposit, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
-import { isWallet } from '../services/passkey.js';
+import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
+import { isWallet, NotSent } from '../services/passkey.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
-import { getSnipe, insertSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
+import { claimDeposit, getSnipe, insertSnipe, listSnipes, releaseDeposit, transitionSnipe } from '../store.js';
 import { PAIRS, type Pair, type Recipient, type Snipe } from '../types.js';
 
 export const snipesRouter = Router();
 
 const MAX_AMOUNT = 10_000;
 const MAX_SEND_BY_DAYS = 90;
+const MAX_OPEN = 50;
 
 type Body = Record<string, unknown>;
 
@@ -52,7 +53,7 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   }
 
   const amount = Number(body.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return 'amount must be a positive number';
+  if (!Number.isFinite(amount) || amount < 0.01) return 'amount must be at least 0.01 USDC';
   if (amount > MAX_AMOUNT) return `amount can't exceed ${MAX_AMOUNT} USDC`;
 
   const targetRate = Number(body.targetRate);
@@ -102,6 +103,10 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   };
 }
 
+// a payout to the vault itself would just disappear into everyone's deposits
+const OWN_VAULT = "That's the address of RateSniper's own vault. Enter the address of the person you're paying.";
+const paysVault = async (r: Recipient) => r.kind === 'stellar' && r.address === (await vaultAddress());
+
 snipesRouter.get('/', async (req, res, next) => {
   try {
     const owner = str(req.query.owner, 56);
@@ -121,6 +126,9 @@ snipesRouter.post('/', async (req, res, next) => {
       return;
     }
     if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
+    const open = (await listSnipes()).filter((s) => s.owner === parsed.owner && (s.status === 'WATCHING' || s.status === 'AWAITING_DEPOSIT'));
+    if (open.length >= MAX_OPEN) return void res.status(409).json({ error: 'You have 50 snipes open. Cancel one before adding another.' });
     // best effort: a missing reference rate only means no savings line later
     const now = await getRate(parsed.pair).catch(() => null);
     const id = randomUUID();
@@ -169,6 +177,7 @@ snipesRouter.patch('/:id', async (req, res, next) => {
       floorRate: has('floorRate') ? body.floorRate : snipe.floorRate,
     });
     if (typeof parsed === 'string') return void res.status(400).json({ error: parsed });
+    if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
     const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       targetRate: parsed.targetRate,
       recipient: parsed.recipient,
@@ -228,15 +237,24 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
       res.status(400).json({ error: 'signedXdr is required' });
       return;
     }
-    const deposit = await submitDeposit(snipe, xdr, async (hash) => {
-      await updateSnipe(snipe.id, { deposit: { ...snipe.deposit!, pendingHash: hash, pendingAt: new Date().toISOString() } });
-    });
+    const deposit = await submitDeposit(
+      snipe,
+      xdr,
+      async (hash) => {
+        const used = (await listSnipes()).some((s) => s.id !== snipe.id && (s.deposit?.txHash === hash || s.deposit?.pendingHash === hash));
+        if (used || !(await claimDeposit(snipe.id, snipe.deposit!.pendingHash, hash))) throw new NotSent('This snipe is no longer waiting for that deposit');
+      },
+      async (hash) => void (await releaseDeposit(snipe.id, hash)),
+    );
     const live = await transitionSnipe(snipe.id, 'AWAITING_DEPOSIT', { status: 'WATCHING', deposit, error: undefined });
     console.log(`[deposit] ${snipe.id} funded with ${deposit.amount} XLM (${deposit.txHash})`);
     if (snipe.kind === 'plan') await startNextMonth(snipe.id).catch(() => null);
     res.json(live ?? (await getSnipe(snipe.id)));
   } catch (err) {
-    if (err instanceof DepositError) {
+    if (err instanceof DepositError || err instanceof NotSent) {
+      // two tabs sent the same one and the other got there first: that's a success
+      const now = await getSnipe(req.params.id);
+      if (now?.deposit?.txHash) return void res.json(now);
       res.status(400).json({ error: err.message });
       return;
     }

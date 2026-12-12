@@ -119,14 +119,16 @@ const cancelMonth = (id: string) =>
 // Cancels the plan and the month that's running, and refunds what hasn't been used:
 // the running month's share through its own snipe, the months never started through the plan.
 export async function cancelPlan(plan: Snipe): Promise<Snipe | undefined> {
-  const p = plan.plan!;
-  const unused = p.shares ? p.shares.slice(p.cycle) : [];
-  const refundXlm = unused.length ? toXlm(unused.reduce((sum, x) => sum + toStroops(x), 0n)) : undefined;
-  const cancelled = await transitionSnipe(plan.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
-    status: 'CANCELLED',
-    cancelledAt: new Date().toISOString(),
-    refundKey: randomUUID(),
-    refundXlm,
+  // counted from the row as it's cancelled: a month that starts a moment earlier takes its
+  // share along, and refunding that share here too would pay it back twice
+  const cancelled = await transitionSnipe(plan.id, ['AWAITING_DEPOSIT', 'WATCHING'], (now) => {
+    const unused = now.plan?.shares?.slice(now.plan.cycle) ?? [];
+    return {
+      status: 'CANCELLED',
+      cancelledAt: new Date().toISOString(),
+      refundKey: randomUUID(),
+      refundXlm: unused.length ? toXlm(unused.reduce((sum, x) => sum + toStroops(x), 0n)) : undefined,
+    };
   });
   if (!cancelled) return undefined;
 
@@ -134,5 +136,5 @@ export async function cancelPlan(plan: Snipe): Promise<Snipe | undefined> {
     const c = await cancelMonth(child.id);
     if (c?.deposit?.txHash) await refundSnipe(c);
   }
-  return cancelled.deposit?.txHash && refundXlm ? refundSnipe(cancelled) : cancelled;
+  return cancelled.deposit?.txHash && cancelled.refundXlm ? refundSnipe(cancelled) : cancelled;
 }

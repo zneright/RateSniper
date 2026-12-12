@@ -98,7 +98,7 @@ async function handle(update: Update) {
   if (cmd === '/start' && arg) {
     // take the code and make the link in one save, so a code works exactly once
     const entry = await edit((s) => {
-      const found = s.codes[arg];
+      const found = Object.hasOwn(s.codes, arg) ? s.codes[arg] : undefined;
       delete s.codes[arg];
       if (!found || found.expires < Date.now()) return null;
       s.links[found.owner] = {
@@ -121,16 +121,16 @@ async function handle(update: Update) {
   }
 
   if (cmd === '/stop') {
-    const owners = await edit((s) => {
-      const mine = Object.entries(s.links).filter(([, l]) => l.chatId === chatId).map(([o]) => o);
-      for (const o of mine) delete s.links[o];
-      return mine;
+    const langs = await edit((s) => {
+      const mine = Object.entries(s.links).filter(([, l]) => l.chatId === chatId);
+      for (const [o] of mine) delete s.links[o];
+      return mine.map(([, l]) => l.lang ?? 'en');
     });
-    await sendMessage(chatId, owners.length ? 'Alerts are off. Connect again from RateSniper any time.' : 'No wallet is connected to this chat.');
+    await sendMessage(chatId, langs.length ? tl(langs[0], 'Alerts are off. Connect again from RateSniper any time.') : 'No wallet is connected to this chat.');
     return;
   }
 
-  await sendMessage(chatId, 'This bot only sends RateSniper alerts. Connect it from the Vault page in the app.');
+  await sendMessage(chatId, 'This bot only sends RateSniper alerts. Connect it from the Home page in the app.');
 }
 
 // Long polling instead of a webhook: nothing to register, and it works the same locally and on Render.

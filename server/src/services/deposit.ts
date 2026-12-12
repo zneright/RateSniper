@@ -21,6 +21,10 @@ const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx
 // fee + the 1 XLM base reserve the sender must keep
 const SENDER_BUFFER_XLM = 1.5;
 
+// how long a signed payment can still land, plus some slack
+const PAYMENT_TTL_SEC = 180;
+const PAYMENT_DEAD_MS = (PAYMENT_TTL_SEC + 30) * 1000;
+
 export class DepositError extends Error {}
 
 export async function vaultAddress() {
@@ -39,7 +43,8 @@ export async function planDeposit(id: string, usdc: number): Promise<Deposit> {
     xlmUsd: xlm.value,
     destination: await vaultAddress(),
     rail: activeProvider(),
-    memo: `RS ${id.slice(0, 8)}`,
+    // long enough that no two snipes share one, so a payment can only ever count once
+    memo: `RS ${id.replaceAll('-', '').slice(0, 24)}`,
   };
 }
 
@@ -51,6 +56,7 @@ const notEnough = (d: Deposit, xlm: number) =>
 export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { call: ReturnType<typeof depositCall> }> {
   const d = snipe.deposit;
   if (!d) throw new DepositError('This snipe has no deposit to make');
+  if (await earlierDeposit(snipe)) throw new DepositError('Your deposit already arrived. It shows up here in a minute.');
 
   if (isPasskeyWallet(snipe.owner)) {
     const xlm = await passkeyBalance(snipe.owner);
@@ -75,7 +81,7 @@ export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { ca
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
     .addOperation(Operation.payment({ destination: d.destination, asset: Asset.native(), amount: d.amount }))
     .addMemo(Memo.text(d.memo))
-    .setTimeout(180)
+    .setTimeout(PAYMENT_TTL_SEC)
     .build();
   return { xdr: tx.toXDR() };
 }
@@ -98,18 +104,37 @@ function checkSigned(snipe: Snipe, signedXdr: string): Transaction {
   }
 
   const op = tx.operations[0];
+  const expires = Number(tx.timeBounds?.maxTime ?? 0);
   const ok =
     tx.source === snipe.owner &&
     tx.operations.length === 1 &&
     op.type === 'payment' &&
+    (!op.source || op.source === snipe.owner) &&
     op.destination === d.destination &&
     op.asset.isNative() &&
     Number(op.amount) === Number(d.amount) &&
     tx.memo.type === 'text' &&
     memoText(tx) === d.memo &&
+    // one that never expires could land long after we stopped looking for it
+    expires > 0 &&
+    expires <= Date.now() / 1000 + PAYMENT_TTL_SEC + 60 &&
     tx.signatures.length > 0;
   if (!ok) throw new DepositError("The signed transaction doesn't match this snipe's deposit");
   return tx;
+}
+
+// An earlier try for this snipe: its hash if it landed, null if it's dead. While it could still
+// land nobody gets to send a second one.
+async function earlierDeposit(snipe: Snipe): Promise<string | null> {
+  const { pendingHash, pendingAt } = snipe.deposit!;
+  if (!pendingHash) return null;
+  const landed = await txSucceeded(pendingHash);
+  if (landed) return pendingHash;
+  const ttl = isPasskeyWallet(snipe.owner) ? FORWARD_TTL_MS : PAYMENT_DEAD_MS;
+  if (landed === null && Date.now() - Date.parse(pendingAt ?? '1970-01-01') < ttl) {
+    throw new DepositError('Your last deposit is still confirming. Give it a few minutes.');
+  }
+  return null;
 }
 
 // Returns the confirmed deposit. `onSubmitting` saves the hash first, so if we
@@ -118,16 +143,25 @@ export async function submitDeposit(
   snipe: Snipe,
   signedXdr: string,
   onSubmitting: (hash: string) => Promise<void>,
+  onRejected: (hash: string) => Promise<void>,
 ): Promise<Deposit> {
   if (isPasskeyWallet(snipe.owner)) return submitPasskeyDeposit(snipe, signedXdr, onSubmitting);
   const tx = checkSigned(snipe, signedXdr);
   const hash = Buffer.from(tx.hash()).toString('hex');
+  // sending the very same payment again is harmless, a different one is not
+  if (snipe.deposit!.pendingHash !== hash) {
+    const landed = await earlierDeposit(snipe);
+    if (landed) return confirmed(snipe.deposit!, landed);
+  }
   await onSubmitting(hash);
 
   try {
     await horizon.submitTransaction(tx);
   } catch (err) {
     if ((await txSucceeded(hash).catch(() => null)) !== true) {
+      const { status, data } = (err as { response?: { status?: number; data?: { extras?: { result_codes?: { transaction?: string } } } } }).response ?? {};
+      // a used sequence number can mean this very payment just went through
+      if (status === 400 && data?.extras?.result_codes?.transaction !== 'tx_bad_seq') await onRejected(hash);
       throw new DepositError(`Deposit was rejected: ${describe(err)}`);
     }
   }
@@ -136,15 +170,8 @@ export async function submitDeposit(
 
 async function submitPasskeyDeposit(snipe: Snipe, signedXdr: string, onSubmitting: (hash: string) => Promise<void>) {
   const d = snipe.deposit!;
-  // Two classic payments share a sequence number, so only one can land. Two passkey
-  // transfers don't, so make sure an earlier try is dead before sending another.
-  if (d.pendingHash) {
-    const landed = await txSucceeded(d.pendingHash);
-    if (landed) return confirmed(d, d.pendingHash);
-    if (landed === null && Date.now() - Date.parse(d.pendingAt ?? '1970-01-01') < FORWARD_TTL_MS) {
-      throw new DepositError('Your last deposit is still confirming. Give it a minute.');
-    }
-  }
+  const landed = await earlierDeposit(snipe);
+  if (landed) return confirmed(d, landed);
   try {
     return confirmed(d, await submitPasskeyTransfer(signedXdr, snipe.owner, d.destination, d.amount, onSubmitting));
   } catch (err) {

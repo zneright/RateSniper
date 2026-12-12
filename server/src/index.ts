@@ -27,6 +27,7 @@ app.use(express.json({ limit: '32kb' }));
 app.use(bodyErrors);
 
 // per-IP limits on anything that writes, signs or pays
+app.use('/api', rateLimit('app', 1500, 10 * 60_000));
 app.use('/api', writeLimit(rateLimit('write', 60, 10 * 60_000)));
 app.use('/api/auth', rateLimit('sign-in', 30, 10 * 60_000));
 // each new wallet costs the relay a network fee

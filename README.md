@@ -107,7 +107,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 - **Refunds to a passkey wallet take two transfers.** Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
 - **A refused payout comes back on its own.** If Fystack or the network turns a funded payout down for good, the deposit is refunded. If the answer is unclear, RateSniper keeps asking instead, so nobody gets both the payout and the refund.
-- **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again.
+- **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again. Cancelling a monthly plan works out what's left on the locked row, so a month that starts at the same moment can't be refunded twice.
 - **Never paying twice.** A snipe moves from `WATCHING` to `EXECUTING` with a compare-and-set, so the worker and the demo button can't both fire it. Fystack gets the same idempotency key on every retry. The treasury path saves the transaction hash before broadcasting, and after a crash it checks Horizon for that hash before trying again.
 - **Never firing on a stale price.** The worker only acts on a fresh oracle read, and that includes deadlines and stop-losses: a missed deadline waits for a real price rather than sending at a cached one. Cached or fallback prices are shown in the UI, labelled as such, and are never used to trigger a payout.
 - **Pending isn't failed.** If a Fystack withdrawal needs a human approval, or a status check times out, the snipe stays pending and the worker keeps checking until Fystack gives a final answer.
@@ -202,7 +202,7 @@ Two limits of the free plan: a free database expires 30 days after you create it
 
 ```
 client/   React app (views, hooks, Cavos + Horizon helpers)
-  src/landing/                the public landing page; its 3D chart (three.js) loads only there
+  src/landing/                the public landing page; its 3D scenes (three.js) load only there
 server/   API, worker, Reflector reader, payout adapters
   src/services/reflector.ts   oracle reads, cache, fallback
   src/services/payout.ts      Fystack + treasury payouts

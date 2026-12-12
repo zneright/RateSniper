@@ -33,13 +33,15 @@ export async function buildChallenge(account: string) {
   return { transaction, networkPassphrase: Networks.TESTNET };
 }
 
-// keys that can sign for the account; a fresh account that isn't on-chain yet is just its own key
-async function signersOf(account: string): Promise<string[]> {
+// Keys that can sign for the account, and how much weight it takes to move its money. A key that
+// couldn't make a payment on its own can't log in on its own either.
+// A fresh account that isn't on-chain yet is just its own key.
+async function signersOf(account: string) {
   try {
     const acc = await horizon.loadAccount(account);
-    return acc.signers.filter((s) => s.weight > 0 && s.type === 'ed25519_public_key').map((s) => s.key);
+    return { threshold: Math.max(1, acc.thresholds.med_threshold), signers: acc.signers.filter((s) => s.weight > 0 && s.type === 'ed25519_public_key') };
   } catch (err) {
-    if ((err as { response?: { status?: number } })?.response?.status === 404) return [account];
+    if ((err as { response?: { status?: number } })?.response?.status === 404) return { threshold: 1, signers: [{ key: account, weight: 1, type: 'ed25519_public_key' }] };
     throw err;
   }
 }
@@ -52,10 +54,10 @@ export async function verifyChallenge(signedXdr: string) {
   } catch (err) {
     throw new AuthError(`That sign-in request is no longer valid: ${(err as Error).message}`);
   }
-  const signers = await signersOf(account);
+  const { threshold, signers } = await signersOf(account);
   let found: string[] = [];
   try {
-    found = WebAuth.verifyChallengeTxSigners(signedXdr, signer.publicKey(), Networks.TESTNET, signers, HOME_DOMAIN, WEB_AUTH_DOMAIN);
+    found = WebAuth.verifyChallengeTxThreshold(signedXdr, signer.publicKey(), Networks.TESTNET, threshold, signers, HOME_DOMAIN, WEB_AUTH_DOMAIN);
   } catch {
     found = [];
   }

@@ -42,10 +42,36 @@ export function setLang(lang: Lang) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+// Messages the server fills in itself ('Not enough XLM: this snipe needs 8.16 XLM…') are
+// matched back to their template, so they can be translated too.
+const TEMPLATES = [
+  'Not enough XLM: this snipe needs {need} XLM and your wallet has {have}',
+  'Deposit was rejected: {why}',
+  'Snipe is already {status}',
+  "Snipe is {status}, it can't be changed now",
+  "Snipe is {status}, it can't be cancelled now",
+  'Payout not confirmed yet, retrying: {why}',
+  'Refund failed, retrying: {why}',
+  'Fystack withdrawal {status}: {why}',
+  'Too many {name} requests. Try again in a few minutes.',
+  'Request failed ({status})',
+].map((text) => ({
+  text,
+  names: [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]),
+  pattern: new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '(.+)')}$`, 's'),
+}));
+
+function fromTemplate(text: string): string | undefined {
+  for (const { text: key, names, pattern } of TEMPLATES) {
+    const m = text.match(pattern);
+    if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+  }
+}
+
 // t('Sent {amount}', { amount }) — works outside components too
 export function t(text: string, vars?: Record<string, string | number>): string {
   // 'Deposit|noun': the part after | only tells translations apart, it's never shown
-  const out = (current === 'en' ? undefined : DICT[current][text]) ?? text.split('|')[0];
+  const out = (current === 'en' ? undefined : (DICT[current][text] ?? (vars ? undefined : fromTemplate(text)))) ?? text.split('|')[0];
   return vars ? out.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : out;
 }
 

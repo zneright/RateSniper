@@ -34,7 +34,7 @@ export function rateLimit(name: string, max: number, windowMs: number): RequestH
   };
 }
 
-// writes only; reads (rates, history, receipts) stay unlimited for the chart and polling
+// writes only; reads have their own, much higher limit for the chart and polling
 export const writeLimit = (inner: RequestHandler): RequestHandler => (req, res, next) =>
   req.method === 'GET' || req.method === 'OPTIONS' ? next() : inner(req, res, next);
 

@@ -90,7 +90,7 @@ export function Snipes({
       setDemo(
         snipe.status === 'EXECUTED'
           ? { ok: true, snipe, seconds }
-          : { ok: false, message: [snipe.error ?? t('Snipe ended as {status}', { status: snipe.status }), snipe.refundKey && t('Nothing was sent, and your deposit goes back to your wallet.')].filter(Boolean).join('. ') },
+          : { ok: false, message: [snipe.error ? t(snipe.error) : t('Snipe ended as {status}', { status: snipe.status }), snipe.refundKey && t('Nothing was sent, and your deposit goes back to your wallet.')].filter(Boolean).join('. ') },
       );
     } catch (err) {
       setDemo({ ok: false, message: err instanceof Error ? err.message : t('Simulation failed') });
@@ -442,9 +442,9 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
       <div className="space-y-1 text-xs">
         <div className="text-faint">{t('Cancelled')}{s.cancelledAt && <> · {timeAgo(s.cancelledAt)}</>}</div>
         {r || d?.txHash ? (
-          <RefundLine refund={r} note={s.error} />
+          <RefundLine refund={r} note={s.error && t(s.error)} />
         ) : (
-          s.error && <span className="text-faint">{s.error}</span>
+          s.error && <span className="text-faint">{t(s.error)}</span>
         )}
       </div>
     );
@@ -453,7 +453,7 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
     return (
       <div className="space-y-1">
         <span className="line-clamp-2 text-negative" title={s.error}>
-          {s.error ?? t('Payout failed')}
+          {t(s.error ?? 'Payout failed')}
         </span>
         {s.refundKey && <RefundLine refund={s.refund} />}
       </div>

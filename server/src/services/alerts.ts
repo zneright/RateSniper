@@ -109,7 +109,7 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
   }
 
   if (prev.status === 'AWAITING_DEPOSIT' && next.status === 'CANCELLED' && !next.deposit?.txHash && next.error) {
-    return `<b>${tl(L, 'Snipe dropped')}</b>\n${esc(next.error)}`;
+    return `<b>${tl(L, 'Snipe dropped')}</b>\n${esc(tl(L, next.error))}`;
   }
 
   return null;

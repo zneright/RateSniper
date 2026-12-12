@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { PricePoint } from '../lib/types';
 
 // Flat version of the hero chart, for browsers without WebGL and while the 3D one loads.
@@ -18,7 +19,7 @@ export function StaticRibbon({ points, target }: { points: PricePoint[]; target?
   const area = `${line} L${x(values.length - 1)},${H - pad} L${x(0)},${H - pad} Z`;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" role="img" aria-label="USD/PHP over the last 24 hours">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" role="img" aria-label={t('USD/PHP over the last 24 hours')}>
       <defs>
         <linearGradient id="ribbon-fill" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#2754ba" stopOpacity="0.22" />

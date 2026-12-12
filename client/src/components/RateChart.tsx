@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { formatPct, formatRate } from '../lib/format';
 import type { HistoryRange, Pair, PricePoint } from '../lib/types';
@@ -135,7 +136,7 @@ export function RateChart({
               <Spinner /> Loading history
             </>
           ) : error ? (
-            <span className="text-negative">{error}</span>
+            <span className="text-negative">{t(error)}</span>
           ) : (
             'Not enough history yet. Points arrive every 5 minutes.'
           )}

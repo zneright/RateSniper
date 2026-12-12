@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { activeAccount, authHeader, clearSession, sessionFor } from './session';
 import type { HistoryRange, Pair, PricePoint, RatesSnapshot, Snipe, SnipeDraft } from './types';
 
@@ -29,16 +30,16 @@ export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: nu
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'TimeoutError') {
-      throw new ApiError('The server took too long to answer', 0);
+      throw new ApiError(t('The server took too long to answer'), 0);
     }
-    throw new ApiError("Can't reach the RateSniper server", 0);
+    throw new ApiError(t("Can't reach the RateSniper server"), 0);
   }
 
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     // the session lapsed or was turned down: drop it so the app asks the wallet again
     if (res.status === 401 && body?.code === 'auth' && account && (auth.Authorization || !sessionFor(account))) clearSession(account);
-    const msg = body && typeof body.error === 'string' ? body.error : `Request failed (${res.status})`;
+    const msg = body && typeof body.error === 'string' ? t(body.error) : t('Request failed ({status})', { status: res.status });
     throw new ApiError(msg, res.status);
   }
   return body as T;

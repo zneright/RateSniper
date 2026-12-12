@@ -67,7 +67,7 @@ export async function createPasskey(): Promise<void> {
   const { kit } = await openKit();
   // a discoverable passkey, so signing in later needs no username
   const made = await kit.createWallet('RateSniper', 'RateSniper', {
-    authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'preferred' },
+    authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
   });
   const session = await createPasskeyWallet(made.signedTx);
   saveSession(session.account, session);
@@ -77,7 +77,7 @@ export async function createPasskey(): Promise<void> {
 export async function signInWithPasskey(): Promise<void> {
   const [{ startAuthentication }, { challenge }] = await Promise.all([import('@simplewebauthn/browser'), passkeyChallenge()]);
   const { id, response } = await startAuthentication({
-    optionsJSON: { challenge, rpId: window.location.hostname, userVerification: 'preferred', timeout: 60_000 },
+    optionsJSON: { challenge, rpId: window.location.hostname, userVerification: 'required', timeout: 60_000 },
   });
   const session = await passkeyToken({
     keyId: id,

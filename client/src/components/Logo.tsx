@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 // The RateSniper mark: two shards that meet on a diagonal. Traced from the brand artwork.
 export const MARK_A = '10,311 946,10 135,832 343,392';
 export const MARK_B = '994,63 787,498 1119,580 184,885';
@@ -21,7 +23,7 @@ export function Logo({ size = 'md', className = '' }: { size?: 'md' | 'lg'; clas
 }
 
 // The two shards drifting apart and snapping back together, for anything that loads.
-export function LogoLoader({ label = 'Loading', className = '' }: { label?: string; className?: string }) {
+export function LogoLoader({ label = t('Loading'), className = '' }: { label?: string; className?: string }) {
   return (
     <span role="status" className={`inline-flex flex-col items-center gap-3 text-[13px] text-muted ${className}`}>
       <svg viewBox="-200 -200 1529 1295" className="h-9 w-auto overflow-visible" aria-hidden>

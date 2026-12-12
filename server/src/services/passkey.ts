@@ -22,6 +22,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest();
 
 export class PasskeyError extends Error {}
+// thrown by a beforeSend hook to stop a transaction
+export class NotSent extends Error {}
 
 export const isPasskeyWallet = (address: string) => StrKey.isValidContract(address);
 export const isWallet = (address: string) => StrKey.isValidEd25519PublicKey(address) || isPasskeyWallet(address);
@@ -96,6 +98,8 @@ interface Wallet {
 }
 type Wallets = Record<string, Wallet>; // by passkey id
 
+// plain objects also answer to names like __proto__
+const own = (w: Wallets, keyId: string): Wallet | undefined => (Object.hasOwn(w, keyId) ? w[keyId] : undefined);
 const readWallets = async () => (await readDoc<Wallets>('passkeys', config.passkeysFile)) ?? {};
 const editWallets = <R>(change: (w: Wallets) => R) => updateDoc<Wallets, R>('passkeys', config.passkeysFile, {}, change);
 
@@ -129,10 +133,13 @@ export async function createWallet(signedXdr: string) {
   const [tag, id, key] = (constructorArgs[0] ? scValToNative(constructorArgs[0]) : []) as [string?, Uint8Array?, Uint8Array?];
   if (tag !== 'Secp256r1' || !id?.length || key?.length !== 65) throw new PasskeyError('The wallet has to be held by a passkey');
   const keyId = b64(id);
-  if ((await readWallets())[keyId]) throw new PasskeyError('This passkey already has a wallet. Sign in with it instead.');
+  const prior = own(await readWallets(), keyId);
+  if (prior && !(await creationDead(prior))) throw new PasskeyError('This passkey already has a wallet. Sign in with it instead.');
 
   const { hash, value } = await submit(Operation.invokeHostFunction({ func, auth }), (txHash) =>
     editWallets((w) => {
+      // someone else registering the same passkey id meanwhile must not be overwritten
+      if (own(w, keyId)?.txHash !== prior?.txHash) throw new PasskeyError('This passkey already has a wallet. Sign in with it instead.');
       w[keyId] = { publicKey: b64(key), txHash, createdAt: new Date().toISOString() };
     }),
   );
@@ -145,9 +152,15 @@ export async function createWallet(signedXdr: string) {
   return issueSession(address);
 }
 
+// a creation that never made it on-chain, so the passkey is free to try again
+async function creationDead(w: Wallet) {
+  if (w.address || Date.now() - Date.parse(w.createdAt) < FORWARD_TTL_MS) return false;
+  return (await rpc.getTransaction(w.txHash)).status !== 'SUCCESS';
+}
+
 // the wallet a passkey opens; finishes a creation the server didn't live to record
 async function walletFor(keyId: string): Promise<(Wallet & { address: string }) | null> {
-  const w = (await readWallets())[keyId];
+  const w = own(await readWallets(), keyId);
   if (!w) return null;
   if (w.address) return { ...w, address: w.address };
   const got = await rpc.getTransaction(w.txHash);
@@ -203,8 +216,10 @@ export async function passkeySignIn(body: unknown) {
   }
   const origin = config.clientOrigin.find((o) => o === client.origin);
   if (client.type !== 'webauthn.get' || !origin || authData.length < 37) throw new AuthError("That isn't a passkey sign-in for this site");
-  // signed for our domain, with the user present
-  if (!authData.subarray(0, 32).equals(sha256(new URL(origin).hostname)) || !(authData[32] & 1)) throw new AuthError("That isn't a passkey sign-in for this site");
+  // signed for our domain
+  if (!authData.subarray(0, 32).equals(sha256(new URL(origin).hostname))) throw new AuthError("That isn't a passkey sign-in for this site");
+  // present (1) and checked by face, fingerprint or screen lock (4): holding the phone isn't enough
+  if ((authData[32] & 5) !== 5) throw new AuthError('Your device has to check it is you. Turn on a screen lock and try again.');
 
   const wallet = await walletFor(keyId);
   if (!wallet) throw new AuthError('No RateSniper wallet uses this passkey yet. Create one first.');
@@ -258,6 +273,8 @@ export async function submitPasskeyTransfer(signedXdr: string, from: string, to:
     ).hash;
   } catch (err) {
     if (sentHash && (await txSucceeded(sentHash).catch(() => null)) === true) return sentHash;
+    // never sent: whoever asked had a reason of their own to stop it
+    if (!sentHash && err instanceof NotSent) throw new PasskeyError(err.message);
     // sent but unanswered: the worker keeps looking for it
     if (sentHash && !(err instanceof PasskeyError)) throw new PasskeyError("Your deposit is still confirming. It'll show up here in a minute or two.");
     throw new PasskeyError(`Deposit was rejected: ${describe(err).split('\n')[0].slice(0, 200)}`);

@@ -89,15 +89,18 @@ export function insertSnipe(snipe: Snipe): Promise<Snipe> {
 }
 
 type Patch = Partial<Omit<Snipe, 'id'>>;
+// a function gets the row as it is under the lock, for anything worked out from the snipe itself
+type Change = Patch | ((now: Snipe) => Patch);
+const apply = (prev: Snipe, c: Change): Snipe => ({ ...prev, ...(typeof c === 'function' ? c(prev) : c) });
 
 // One snipe, changed only if `allowed` says so. In Postgres the row is locked while
 // we look, so this holds even with two servers running during a deploy.
-async function change(id: string, allowed: (s: Snipe) => boolean, patch: Patch): Promise<Snipe | undefined> {
+async function change(id: string, allowed: (s: Snipe) => boolean, patch: Change): Promise<Snipe | undefined> {
   const done = usingDb
     ? await transaction(async (c) => {
         const prev = (await c.query('select data from snipes where id = $1 for update', [id])).rows[0]?.data as Snipe | undefined;
         if (!prev || !allowed(prev)) return undefined;
-        const next = { ...prev, ...patch };
+        const next = apply(prev, patch);
         await c.query('update snipes set data = $2 where id = $1', [id, JSON.stringify(next)]);
         return { prev, next };
       })
@@ -106,7 +109,7 @@ async function change(id: string, allowed: (s: Snipe) => boolean, patch: Patch):
         const idx = all.findIndex((s) => s.id === id);
         if (idx === -1 || !allowed(all[idx])) return undefined;
         const prev = all[idx];
-        const next = (all[idx] = { ...prev, ...patch });
+        const next = (all[idx] = apply(prev, patch));
         await save(all);
         return { prev, next };
       });
@@ -119,6 +122,23 @@ export function updateSnipe(id: string, patch: Patch): Promise<Snipe | undefined
   return change(id, () => true, patch);
 }
 
+// Saves the hash of a deposit about to be sent. Refused if the snipe was cancelled or funded
+// meanwhile, or another tab got in first, so one snipe never takes two deposits.
+export function claimDeposit(id: string, previous: string | undefined, hash: string): Promise<Snipe | undefined> {
+  const free = (s: Snipe) =>
+    s.status === 'AWAITING_DEPOSIT' && Boolean(s.deposit) && !s.deposit!.txHash && (s.deposit!.pendingHash === previous || s.deposit!.pendingHash === hash);
+  return change(id, free, (s) => ({ deposit: { ...s.deposit!, pendingHash: hash, pendingAt: new Date().toISOString() } }));
+}
+
+// The network turned it down for good, so the owner can sign another right away.
+export function releaseDeposit(id: string, hash: string): Promise<Snipe | undefined> {
+  return change(
+    id,
+    (s) => s.status === 'AWAITING_DEPOSIT' && s.deposit?.pendingHash === hash,
+    (s) => ({ deposit: { ...s.deposit!, pendingHash: undefined, pendingAt: undefined } }),
+  );
+}
+
 // Saves the hash of a refund's second transfer, unless another server got there first.
 export function claimForward(id: string, previous: string | undefined, hash: string): Promise<Snipe | undefined> {
   return change(id, (s) => s.refund?.status === 'PENDING' && s.forwardTxHash === previous, { forwardTxHash: hash, forwardAt: new Date().toISOString() });
@@ -126,7 +146,7 @@ export function claimForward(id: string, previous: string | undefined, hash: str
 
 // Compare-and-set on status. Returns undefined if the snipe isn't in `from`,
 // which is how the worker and the demo button avoid executing the same snipe twice.
-export function transitionSnipe(id: string, from: Snipe['status'] | Snipe['status'][], patch: Patch): Promise<Snipe | undefined> {
+export function transitionSnipe(id: string, from: Snipe['status'] | Snipe['status'][], patch: Change): Promise<Snipe | undefined> {
   const allowed = Array.isArray(from) ? from : [from];
   return change(id, (s) => allowed.includes(s.status), patch);
 }

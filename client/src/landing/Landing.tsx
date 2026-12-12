@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { Logo, LogoMark } from '../components/Logo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
@@ -13,6 +13,9 @@ import type { PricePoint, RateMap } from '../lib/types';
 import { StaticRibbon } from './StaticRibbon';
 
 const PriceRibbon3D = lazy(() => import('./PriceRibbon3D'));
+const HeroCoin3D = lazy(() => import('./HeroCoin3D'));
+const Story3D = lazy(() => import('./Story3D'));
+const Mark3D = lazy(() => import('./Mark3D'));
 
 const REPO = 'https://github.com/zneright/RateSniper';
 const SAMPLE_USD = 500;
@@ -37,6 +40,29 @@ function useReducedMotion() {
   return reduced;
 }
 
+// The card leans a few degrees towards the mouse. Touch screens skip it.
+function useTilt<T extends HTMLElement>(off: boolean) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || off || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const move = (e: PointerEvent) => {
+      const b = el.getBoundingClientRect();
+      const x = (e.clientX - b.left) / b.width - 0.5;
+      const y = (e.clientY - b.top) / b.height - 0.5;
+      el.style.transform = `perspective(1100px) rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 6).toFixed(2)}deg)`;
+    };
+    const rest = () => (el.style.transform = '');
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerleave', rest);
+    return () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerleave', rest);
+    };
+  }, [off]);
+  return ref;
+}
+
 function range24h(points: PricePoint[]) {
   if (points.length < 2) return null;
   const vs = points.map((p) => p.v);
@@ -48,6 +74,8 @@ export default function Landing({ loggedIn, onLogin, onSnipe }: { loggedIn: bool
   const { points } = useRateHistory('USD/PHP', '24h');
   const php = rates['USD/PHP']?.value;
   const live = status === 'live' || status === 'stale';
+  const reduced = useReducedMotion();
+  const webgl = useMemo(canUse3D, []);
 
   useReveal();
   useEffect(() => {
@@ -57,12 +85,12 @@ export default function Landing({ loggedIn, onLogin, onSnipe }: { loggedIn: bool
   return (
     <div className="min-h-screen bg-bg text-fg">
       <Nav loggedIn={loggedIn} onLogin={onLogin} />
-      <Hero php={php} live={live} points={points} loggedIn={loggedIn} onLogin={onLogin} onSnipe={onSnipe} />
-      <Market rates={rates} points={points} php={php} />
-      <HowItWorks php={php} />
+      <Hero php={php} webgl={webgl} still={reduced} live={live} points={points} loggedIn={loggedIn} onLogin={onLogin} onSnipe={onSnipe} />
+      <Market rates={rates} points={points} php={php} webgl={webgl} still={reduced} />
+      <HowItWorks php={php} animate={webgl && !reduced} />
       <Features />
       <Safety />
-      <Closing loggedIn={loggedIn} onLogin={onLogin} />
+      <Closing loggedIn={loggedIn} onLogin={onLogin} webgl={webgl} still={reduced} />
       <Footer />
     </div>
   );
@@ -135,6 +163,8 @@ function Nav({ loggedIn, onLogin }: { loggedIn: boolean; onLogin: () => void }) 
 
 function Hero({
   php,
+  webgl,
+  still,
   live,
   points,
   loggedIn,
@@ -142,6 +172,8 @@ function Hero({
   onSnipe,
 }: {
   php?: number;
+  webgl: boolean;
+  still: boolean;
   live: boolean;
   points: PricePoint[];
   loggedIn: boolean;
@@ -190,8 +222,15 @@ function Hero({
           </div>
         </div>
 
-        <div className="relative">
-          <Converter php={php} points={points} onSnipe={onSnipe} />
+        <div className="relative mt-28 lg:mt-28">
+          {webgl && (
+            <div aria-hidden className="pointer-events-none absolute -top-40 right-0 size-52 sm:-top-52 sm:size-64 lg:-right-10">
+              <Suspense>
+                <HeroCoin3D still={still} />
+              </Suspense>
+            </div>
+          )}
+          <Converter php={php} points={points} onSnipe={onSnipe} still={still} />
           <PaidToast php={php} />
         </div>
       </Container>
@@ -200,7 +239,8 @@ function Hero({
 }
 
 // The same send / receive maths the app uses, so people can feel the idea before signing in.
-function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[]; onSnipe: () => void }) {
+function Converter({ php, points, onSnipe, still }: { php?: number; points: PricePoint[]; onSnipe: () => void; still: boolean }) {
+  const card = useTilt<HTMLDivElement>(still);
   const r = range24h(points);
   const suggested = php ? Math.max(r?.hi ?? 0, php * 1.003) : undefined;
   const [amount, setAmount] = useState(String(SAMPLE_USD));
@@ -217,7 +257,7 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
   };
 
   return (
-    <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_24px_60px_-30px_rgba(12,35,64,0.35)] sm:p-7">
+    <div ref={card} className="tilt relative rounded-3xl border border-line bg-surface p-6 shadow-[0_24px_60px_-30px_rgba(12,35,64,0.35)] sm:p-7">
       <label htmlFor="lp-amount" className="text-[13px] text-muted">
         {t('You send')}
       </label>
@@ -285,10 +325,8 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
   );
 }
 
-function Market({ rates, points, php }: { rates: RateMap; points: PricePoint[]; php?: number }) {
+function Market({ rates, points, php, webgl, still }: { rates: RateMap; points: PricePoint[]; php?: number; webgl: boolean; still: boolean }) {
   const [theme] = useTheme();
-  const reduced = useReducedMotion();
-  const webgl = useMemo(canUse3D, []);
   const r = range24h(points);
   const target = r ? r.hi * 1.0015 : undefined;
   const swing = r ? (r.hi - r.lo) * SAMPLE_USD : undefined;
@@ -317,7 +355,7 @@ function Market({ rates, points, php }: { rates: RateMap; points: PricePoint[]; 
           <div className="relative mt-4 aspect-[16/10] w-full sm:aspect-[16/8]">
             {webgl ? (
               <Suspense fallback={<StaticRibbon points={points} target={target} />}>
-                <PriceRibbon3D key={theme} points={points} target={target} still={reduced} dark={theme === 'dark'} />
+                <PriceRibbon3D key={theme} points={points} target={target} still={still} dark={theme === 'dark'} />
               </Suspense>
             ) : (
               <StaticRibbon points={points} target={target} />
@@ -374,16 +412,26 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function HowItWorks({ php }: { php?: number }) {
+function HowItWorks({ php, animate }: { php?: number; animate: boolean }) {
+  const [theme] = useTheme();
+  const steps = useRef<HTMLOListElement>(null);
   const target = php ? php * 1.004 : undefined;
   return (
     <section id="how" className="scroll-mt-16">
-      <Container className="py-24" reveal>
-        <div className="max-w-2xl">
+      <Container className="py-24">
+        <div data-reveal className="max-w-2xl">
           <h2 className="text-[34px] leading-tight font-bold tracking-tight sm:text-[40px]">{t('How it works')}</h2>
           <p className="mt-3 text-[16px] leading-relaxed text-muted">{t('Three steps, and only the first one is yours.')}</p>
         </div>
-        <ol className="mt-12 grid gap-5 lg:grid-cols-3">
+        <div className={animate ? 'lg:grid lg:grid-cols-[1.35fr_1fr] lg:gap-12' : ''}>
+          {animate && (
+            <div className="sticky top-16 z-10 -mx-5 h-[36vh] bg-bg sm:-mx-8 lg:mx-0 lg:h-[calc(100vh-4rem)] lg:bg-transparent">
+              <Suspense>
+                <Story3D steps={steps} dark={theme === 'dark'} paid={t('Paid')} amount={target ? `₱${formatAmount(SAMPLE_USD * target)}` : '₱32,160'} />
+              </Suspense>
+            </div>
+          )}
+        <ol ref={steps} className={animate ? 'story-steps mt-6 lg:mt-0' : 'mt-12 grid gap-5 lg:grid-cols-3'}>
           <Step n={1} title={t('Set your target')} body={t('Choose the pair, the amount and the rate you want. Send it to a Stellar address, or to GCash, Maya or a bank account.')}>
             <div className="rounded-xl border border-line bg-bg p-4">
               <p className="text-[11px] text-faint">{t('You send')}</p>
@@ -421,6 +469,7 @@ function HowItWorks({ php }: { php?: number }) {
             </div>
           </Step>
         </ol>
+        </div>
       </Container>
     </section>
   );
@@ -516,22 +565,27 @@ function Safety() {
   );
 }
 
-function Closing({ loggedIn, onLogin }: { loggedIn: boolean; onLogin: () => void }) {
+function Closing({ loggedIn, onLogin, webgl, still }: { loggedIn: boolean; onLogin: () => void; webgl: boolean; still: boolean }) {
   return (
     <section>
       <Container className="py-20" reveal>
         <div className="relative overflow-hidden rounded-3xl bg-navy px-7 py-12 text-white sm:px-12 sm:py-14">
           <div aria-hidden className="closing-glow pointer-events-none absolute inset-0" />
-          <div className="relative flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
+          <div className="relative grid items-center gap-8 md:grid-cols-[1.3fr_1fr]">
             <div className="max-w-xl">
               <h2 className="text-[34px] leading-tight font-bold tracking-tight sm:text-[42px]">{t('Pick a rate. Then stop watching it.')}</h2>
               <p className="mt-3 text-[15px] leading-relaxed text-white/70">{t('Set one up in under a minute. Cancel any time for a full refund.')}</p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <button onClick={onLogin} className="h-12 rounded-full bg-white px-7 text-[15px] font-semibold text-navy hover:bg-white/90 press">
+              <button onClick={onLogin} className="mt-7 h-12 rounded-full bg-white px-7 text-[15px] font-semibold text-navy hover:bg-white/90 press">
                 {t(loggedIn ? 'Your wallet' : 'Log in')}
               </button>
             </div>
+            {webgl && (
+              <div aria-hidden className="relative h-52 md:h-64">
+                <Suspense>
+                  <Mark3D still={still} />
+                </Suspense>
+              </div>
+            )}
           </div>
         </div>
       </Container>

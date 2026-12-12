@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import path from 'node:path';
 
+// a login page on someone's own computer has no business with the live server
+const origins = (list: string[]) => (process.env.RENDER ? list.filter((o) => !/^https?:\/\/(localhost|127\.)/.test(o)) : list);
 const env = (key: string, fallback = '') => process.env[key]?.trim() || fallback;
 // point DATA_DIR at a mounted disk in production so snipes survive a redeploy
 const dataDir = path.resolve(process.cwd(), env('DATA_DIR', 'data'));
@@ -12,10 +14,12 @@ const dataPath = (key: string, file: string) => {
 
 export const config = {
   port: Number(env('PORT', '4000')),
-  clientOrigin: env('CLIENT_ORIGIN', 'http://localhost:5173')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean),
+  clientOrigin: origins(
+    env('CLIENT_ORIGIN', 'http://localhost:5173')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+  ),
   // where receipt links point; the first allowed origin is the deployed client
   publicAppUrl: env('PUBLIC_APP_URL', '') || env('CLIENT_ORIGIN', 'http://localhost:5173').split(',')[0].trim(),
   // Postgres connection string. Empty = JSON files in DATA_DIR

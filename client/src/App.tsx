@@ -10,7 +10,7 @@ import { useRates } from './hooks/useRates';
 import { useSession } from './hooks/useSession';
 import { useSnipes } from './hooks/useSnipes';
 import { useWallet, type LoggedInWallet } from './hooks/useWallet';
-import { useLang } from './i18n';
+import { t, useLang } from './i18n';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
 import { Snipes } from './views/Snipes';
@@ -108,9 +108,9 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
       ready: session.ready,
       message:
         session.state === 'blocked'
-          ? "This browser can't sign for your wallet, so your snipes stay private here. Open RateSniper in the browser you first signed in with."
+          ? t("This browser can't sign for your wallet, so your snipes stay private here. Open RateSniper in the browser you first signed in with.")
           : session.state === 'error'
-            ? `Couldn't confirm this wallet is yours. ${session.error ?? ''}`.trim()
+            ? t("Couldn't confirm this wallet is yours. {why}", { why: t(session.error ?? '') }).trim()
             : null,
       retry: session.retry,
     }),

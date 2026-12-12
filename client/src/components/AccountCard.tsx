@@ -111,7 +111,7 @@ export function AccountCard({
       {(balancesError || wallet.needsDeviceApproval) && (
         <div className="space-y-3 px-6 py-4">
           <DeviceNotice wallet={wallet} />
-          {balancesError && <p className="text-[13px] text-negative">Couldn't load balances: {balancesError}</p>}
+          {balancesError && <p className="text-[13px] text-negative">{t("Couldn't load balances: {why}", { why: t(balancesError) })}</p>}
         </div>
       )}
     </Card>

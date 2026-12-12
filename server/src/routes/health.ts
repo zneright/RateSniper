@@ -22,7 +22,8 @@ healthRouter.get('/', async (_req, res, next) => {
         total: snipes.length,
         watching: snipes.filter((s) => s.status === 'WATCHING').length,
       },
-      worker: workerState,
+      // the text can name internal hosts, so it stays in the server log
+      worker: { ...workerState, lastError: workerState.lastError && 'see the server log' },
       payout: { ...(await payoutInfo()), vault: await vaultAddress().catch(() => null) },
     });
   } catch (err) {

@@ -234,3 +234,29 @@
 @media (prefers-reduced-motion: reduce) {
   .paid-toast { animation: none; }
 }
+.tilt {
+  transition: transform 260ms ease-out;
+}
+/* the ribbon runs off the sides instead of being cut */
+.story-fade {
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 90%, transparent), linear-gradient(#000 85%, transparent);
+  mask-composite: intersect;
+}
+/* the scene stays put while these pass beside it */
+.story-steps > li {
+  margin-bottom: 34vh;
+}
+.story-steps > li:last-child {
+  margin-bottom: 12vh;
+}
+@media (min-width: 64rem) {
+  .story-steps {
+    padding-top: 22vh;
+  }
+  .story-steps > li {
+    margin-bottom: 40vh;
+  }
+  .story-steps > li:last-child {
+    margin-bottom: 24vh;
+  }
+}
