@@ -33,7 +33,7 @@ export function SignInDialog({ wallet }: { wallet: Wallet }) {
       <div className="p-6">
         <div className="flex items-center justify-between">
           <h2 id="sign-in-title" className="text-[20px] font-bold tracking-tight">
-            {t('Sign in')}
+            {t('Log in')}
           </h2>
           <button onClick={close} disabled={!!passkey.busy} aria-label={t('Close')} className="-mr-2 flex size-8 items-center justify-center rounded-full text-[20px] leading-none text-muted hover:bg-raised hover:text-fg disabled:opacity-40">
             ×

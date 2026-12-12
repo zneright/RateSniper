@@ -11,7 +11,7 @@ import { useSession } from './hooks/useSession';
 import { useSnipes } from './hooks/useSnipes';
 import { useWallet } from './hooks/useWallet';
 import { useLang } from './i18n';
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
 import { Snipes } from './views/Snipes';
 import { Vault } from './views/Vault';
@@ -21,6 +21,7 @@ const Receipt = lazy(() => import('./views/Receipt'));
 
 export default function App() {
   const [view, go] = useHashView();
+  const [loginAsked, setLoginAsked] = useState(false);
   useLang(); // re-render everything when the language changes
   if (view === 'receipt') {
     return (
@@ -38,21 +39,43 @@ export default function App() {
           </div>
         }
       >
-        <Landing onOpenApp={() => go('vault')} onTryDemo={() => go('new')} />
+        <Landing
+          onLogin={() => {
+            setLoginAsked(true);
+            go('vault');
+          }}
+          onTryDemo={() => go('new')}
+        />
       </Suspense>
     );
   }
-  return <AppShell view={view} go={go} />;
+  return <AppShell view={view} go={go} loginAsked={loginAsked} onLoginShown={() => setLoginAsked(false)} />;
 }
 
 // the app proper; its hooks (wallet, polling) only run once someone opens it
-function AppShell({ view, go }: { view: Exclude<View, 'home' | 'receipt'>; go: (v: View) => void }) {
+function AppShell({
+  view,
+  go,
+  loginAsked,
+  onLoginShown,
+}: {
+  view: Exclude<View, 'home' | 'receipt'>;
+  go: (v: View) => void;
+  loginAsked: boolean;
+  onLoginShown: () => void;
+}) {
   useEffect(() => {
     document.title = 'RateSniper';
   }, []);
   const { status: apiStatus, health } = useHealth();
   const { rates, status: feedStatus, oracleTime } = useRates();
   const wallet = useWallet();
+  // came from a Log in button on the landing page; someone already logged in just lands here
+  useEffect(() => {
+    if (!loginAsked || wallet.connecting) return;
+    if (!wallet.address) wallet.signIn();
+    onLoginShown();
+  }, [loginAsked, wallet, onLoginShown]);
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
   // a signed-in wallet proves it holds its key before the server shows or changes its snipes
   const session = useSession(wallet.address, wallet.signXdr, wallet.walletReady && !wallet.connecting && !wallet.needsDeviceApproval);

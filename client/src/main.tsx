@@ -25,6 +25,7 @@ createRoot(document.getElementById('root')!).render(
       }}
       modal={{
         appName: 'RateSniper',
+        appLogo: document.documentElement.classList.contains('dark') ? '/logo-dark.svg' : '/favicon.svg',
         providers: ['google', 'email'],
         theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
         backgroundColor: document.documentElement.classList.contains('dark') ? '#0d2139' : '#ffffff',

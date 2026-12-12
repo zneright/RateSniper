@@ -202,7 +202,7 @@ function WalletBlock({ wallet }: { wallet: Wallet }) {
           </p>
         </div>
         <button onClick={wallet.signOut} className="text-[12px] text-muted hover:text-fg">
-          {t('Sign out')}
+          {t('Log out')}
         </button>
       </div>
     );
@@ -221,7 +221,7 @@ function WalletButton({ wallet, full }: { wallet: Wallet; full?: boolean }) {
   const width = full ? 'w-full' : '';
   if (wallet.address) {
     return (
-      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Sign out')}>
+      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Log out')}>
         <span className="size-1.5 rounded-full bg-positive" />
         {shortAddress(wallet.address)}
       </button>
@@ -236,7 +236,7 @@ function WalletButton({ wallet, full }: { wallet: Wallet; full?: boolean }) {
   }
   return (
     <Button size="sm" variant="primary" className={width} onClick={wallet.signIn}>
-      {t('Sign in')}
+      {t('Log in')}
     </Button>
   );
 }

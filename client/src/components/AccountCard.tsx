@@ -122,7 +122,7 @@ export function AccountCard({
                     onClick={wallet.signIn}
                     className="h-10 rounded-full bg-white px-5 text-sm font-medium text-navy hover:bg-mist"
                   >
-                    {t('Sign in')}
+                    {t('Log in')}
                   </button>
                   <button
                     onClick={onNewSnipe}

@@ -43,7 +43,7 @@ function range24h(points: PricePoint[]) {
   return { lo: Math.min(...vs), hi: Math.max(...vs) };
 }
 
-export default function Landing({ onOpenApp, onTryDemo }: { onOpenApp: () => void; onTryDemo: () => void }) {
+export default function Landing({ onLogin, onTryDemo }: { onLogin: () => void; onTryDemo: () => void }) {
   const { rates, status } = useRates();
   const { points } = useRateHistory('USD/PHP', '24h');
   const php = rates['USD/PHP']?.value;
@@ -56,13 +56,13 @@ export default function Landing({ onOpenApp, onTryDemo }: { onOpenApp: () => voi
 
   return (
     <div className="min-h-screen bg-bg text-fg">
-      <Nav onOpenApp={onOpenApp} />
-      <Hero php={php} live={live} points={points} onOpenApp={onOpenApp} onSnipe={onTryDemo} />
+      <Nav onLogin={onLogin} />
+      <Hero php={php} live={live} points={points} onLogin={onLogin} onSnipe={onTryDemo} />
       <Market rates={rates} points={points} php={php} />
       <HowItWorks php={php} />
       <Features />
       <Safety />
-      <Closing onOpenApp={onOpenApp} onTryDemo={onTryDemo} />
+      <Closing onLogin={onLogin} onTryDemo={onTryDemo} />
       <Footer />
     </div>
   );
@@ -101,7 +101,7 @@ function scrollTo(e: React.MouseEvent<HTMLAnchorElement>) {
   document.querySelector(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function Nav({ onOpenApp }: { onOpenApp: () => void }) {
+function Nav({ onLogin }: { onLogin: () => void }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
       <Container className="flex h-16 items-center gap-4 sm:gap-8">
@@ -124,8 +124,8 @@ function Nav({ onOpenApp }: { onOpenApp: () => void }) {
             <LanguageSwitcher />
           </div>
           <ThemeToggle />
-          <button onClick={onOpenApp} className="h-10 shrink-0 rounded-full bg-accent px-4 text-[14px] font-semibold whitespace-nowrap text-white hover:brightness-110 press sm:px-5">
-            {t('Open app')}
+          <button onClick={onLogin} className="h-10 shrink-0 rounded-full bg-accent px-4 text-[14px] font-semibold whitespace-nowrap text-white hover:brightness-110 press sm:px-5">
+            {t('Log in')}
           </button>
         </div>
       </Container>
@@ -137,13 +137,13 @@ function Hero({
   php,
   live,
   points,
-  onOpenApp,
+  onLogin,
   onSnipe,
 }: {
   php?: number;
   live: boolean;
   points: PricePoint[];
-  onOpenApp: () => void;
+  onLogin: () => void;
   onSnipe: () => void;
 }) {
   return (
@@ -163,8 +163,8 @@ function Hero({
             {t('Pick the exchange rate you want. RateSniper checks it every minute and sends your money the moment the market gets there.')}
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
-            <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
-              {t('Open the app')}
+            <button onClick={onLogin} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
+              {t('Log in')}
             </button>
             <a
               href="#how"
@@ -514,7 +514,7 @@ function Safety() {
   );
 }
 
-function Closing({ onOpenApp, onTryDemo }: { onOpenApp: () => void; onTryDemo: () => void }) {
+function Closing({ onLogin, onTryDemo }: { onLogin: () => void; onTryDemo: () => void }) {
   return (
     <section>
       <Container className="py-20" reveal>
@@ -526,8 +526,8 @@ function Closing({ onOpenApp, onTryDemo }: { onOpenApp: () => void; onTryDemo: (
               <p className="mt-3 text-[15px] leading-relaxed text-white/70">{t('Set one up in under a minute. Cancel any time for a full refund.')}</p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <button onClick={onOpenApp} className="h-12 rounded-full bg-white px-7 text-[15px] font-semibold text-navy hover:bg-white/90 press">
-                {t('Open the app')}
+              <button onClick={onLogin} className="h-12 rounded-full bg-white px-7 text-[15px] font-semibold text-navy hover:bg-white/90 press">
+                {t('Log in')}
               </button>
               <button onClick={onTryDemo} className="h-12 rounded-full border border-white/30 px-7 text-[15px] font-semibold text-white hover:bg-white/10 press">
                 {t('Try a demo snipe')}
