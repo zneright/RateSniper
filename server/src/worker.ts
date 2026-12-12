@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import { config } from './config.js';
 import { confirmed } from './services/deposit.js';
-import { executeSnipe, failSnipe, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
+import { executeSnipe, failSnipe, followRefund, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
 import { finishCancelledPlans, runPlans } from './services/plans.js';
@@ -117,8 +117,7 @@ async function settleRefunds() {
   const pending = (await listSnipes()).filter((s) => (s.status === 'CANCELLED' || s.status === 'FAILED') && s.refund?.status === 'PENDING');
   for (const snipe of pending) {
     try {
-      const receipt = await refreshPendingPayout(snipe, snipe.refund);
-      if (receipt) await updateSnipe(snipe.id, { refund: receipt, ...(snipe.status === 'CANCELLED' && { error: undefined }) });
+      await followRefund(snipe);
     } catch (err) {
       if (err instanceof PayoutRejectedError) {
         // drop the receipt so retryRefunds sends it again under a fresh key

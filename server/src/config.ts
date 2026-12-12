@@ -20,6 +20,7 @@ export const config = {
   publicAppUrl: env('PUBLIC_APP_URL', '') || env('CLIENT_ORIGIN', 'http://localhost:5173').split(',')[0].trim(),
   // Postgres connection string. Empty = JSON files in DATA_DIR
   databaseUrl: env('DATABASE_URL'),
+  passkeysFile: dataPath('PASSKEYS_FILE', 'passkeys.json'),
   snipesFile: dataPath('SNIPES_FILE', 'snipes.json'),
 
   reflector: {

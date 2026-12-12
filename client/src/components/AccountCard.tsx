@@ -61,26 +61,17 @@ export function AccountCard({
   const xlm = balances ? formatAmount(balances.xlm, 2) : '—';
   const usdc = balances?.usdc != null ? formatAmount(balances.usdc, 2) : null;
   const needsFunding = balances && !balances.exists;
-  const needsTrustline = balances?.exists && balances.usdc == null;
+  // a passkey wallet holds tokens without trustlines
+  const needsTrustline = !wallet.viaPasskey && balances?.exists && balances.usdc == null;
 
   return (
     <Card className="flex flex-col overflow-hidden lg:col-span-2">
       <div className="relative flex-1 overflow-hidden bg-navy px-6 pt-6 pb-5 text-white dark:bg-[#0f2c52]">
         <div className="relative">
-          {!wallet.configured ? (
-            <SignedOut
-              title="Wallet login is off"
-              body={
-                <>
-                  Add <code className="font-mono">VITE_CAVOS_APP_ID</code> to <code className="font-mono">client/.env</code> and
-                  restart the dev server.
-                </>
-              }
-            />
-          ) : wallet.address ? (
+          {wallet.address ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[13px] text-white/70">{wallet.user?.email ?? t('Your wallet')}</p>
+                <p className="text-[13px] text-white/70">{wallet.user?.email ?? t(wallet.viaPasskey ? 'Passkey wallet' : 'Your wallet')}</p>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[12px]" title={wallet.address}>
                     {shortAddress(wallet.address, 5)}
@@ -124,7 +115,7 @@ export function AccountCard({
           ) : (
             <SignedOut
               title={t('Get a Stellar wallet in one step')}
-              body={t('Sign in with email or Google. No seed phrase, no extension. You can still try snipes without it.')}
+              body={t('Sign in with Google, email or a passkey. No seed phrase, no extension. You can still try snipes without it.')}
               action={
                 <div className="flex flex-wrap gap-2">
                   <button

@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
-import { StrKey } from '@stellar/stellar-sdk';
 import { testAlert } from '../services/alerts.js';
 import { NEEDS_SIGN_IN, sessionAccount } from '../services/auth.js';
+import { isWallet } from '../services/passkey.js';
 import { createLinkCode, linkStatus, notifyOwner, telegramEnabled, unlink } from '../services/telegram.js';
 
 export const telegramRouter = Router();
@@ -9,7 +9,7 @@ export const telegramRouter = Router();
 // Alerts follow a wallet, so guests (one shared demo owner) can't link,
 // and only the signed-in wallet itself can see or change its link.
 async function ownerOf(value: unknown, req: Request): Promise<string | null> {
-  if (typeof value !== 'string' || !StrKey.isValidEd25519PublicKey(value)) return null;
+  if (typeof value !== 'string' || !isWallet(value)) return null;
   return (await sessionAccount(req)) === value ? value : null;
 }
 

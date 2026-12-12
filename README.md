@@ -20,6 +20,7 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 | **Fystack** (sponsored track) | The MPC wallet that holds deposits and sends payouts and refunds, with a policy rule that auto-approves small testnet withdrawals. |
 | **Reflector** (ecosystem tool) | The SEP-40 price oracle. The worker reads it every minute to decide when a snipe fires, and the charts use its price history. |
 | **Cavos** (ecosystem tool) | Sign-in with Google or email that gives each user a Stellar wallet, with no seed phrase. It signs every deposit. |
+| **Passkey Kit** (ecosystem tool) | The second way to sign in. Your face, fingerprint or screen lock controls a smart contract wallet on Stellar, with no email and no seed phrase. |
 
 ### Try it in a minute
 
@@ -41,8 +42,8 @@ Banks and remittance apps have "rate alerts", but an alert still needs you to op
 
 You create a **snipe**: an amount, a currency pair, a target rate and a recipient. For example, "send 200 USDC to this wallet when USD/PHP hits 64.50".
 
-- You sign in with Google or email and get a Stellar wallet. No seed phrase and no extension (Cavos).
-- You fund the snipe from that wallet. The app builds one payment into the vault, your Cavos wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
+- You sign in with Google or email (Cavos) or with a passkey (Passkey Kit), and get a Stellar wallet. No seed phrase and no extension.
+- You fund the snipe from that wallet. The app builds one payment into the vault, your wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
@@ -93,6 +94,7 @@ Waiting for USD/PHP to move is no fun in a five-minute review. You can try it wi
 |---|---|
 | **Stellar testnet** | Where every payout lands. Horizon for balances, Friendbot to fund new wallets. |
 | **Cavos** (`@cavos/kit`) | Seedless login. Email or Google gives you a Stellar account; the USDC trustline is sponsored, so a fresh account with 0 XLM can add it. |
+| **Passkey Kit** (`passkey-kit`) | Passkey sign-in. The wallet is a Soroban contract (a `C…` address) that only obeys its passkey. The server submits its transactions and pays the network fees. |
 | **Reflector** (SEP-40) | The price source. The server calls `lastprice` through Soroban RPC `simulateTransaction`, so reading costs nothing and needs no funded account. The chart history comes from `prices` and `price(asset, timestamp)`, which backfill the last day on startup. |
 | **Fystack** | The payout wallet. An MPC wallet in the Fystack sandbox sends each payout with a per-snipe idempotency key. A policy rule auto-approves small testnet payouts, so nobody has to click Approve. |
 
@@ -101,6 +103,8 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 ### Things I spent time on
 
 - **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it. Guest demo snipes stay open so the flow can be tried without an account.
+- **Passkey wallets without trusting the relay.** A passkey wallet can't pay fees, so the server submits for it, but only two things: a new wallet running the known Passkey Kit code, and a transfer that matches a snipe's deposit exactly. The wallet contract checks the passkey signature itself, so the server can't move its funds. Passkey sign-in checks the site, a one-time challenge and the signature against the key used to create the wallet.
+- **Refunds to a passkey wallet take two transfers.** Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
 - **A refused payout comes back on its own.** If Fystack or the network turns a funded payout down for good, the deposit is refunded. If the answer is unclear, RateSniper keeps asking instead, so nobody gets both the payout and the refund.
 - **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again.
@@ -144,6 +148,10 @@ The server works with an empty `.env`. With no Fystack keys it pays out from a t
 1. Create an app at [cavos.xyz](https://cavos.xyz) and put its ID in `client/.env` as `VITE_CAVOS_APP_ID`.
 2. In the app settings, add `http://localhost:5173` as an allowed web origin and `http://localhost:5173/` (with the trailing slash) as a callback URL. Without both, Google login fails with "redirect_uri is not registered".
 3. Optional: by default a wallet's key lives in the browser that created it, so another browser can see the balance but can't sign. Cavos fixes that with **hardware-isolated recovery** (Dashboard → App → Environments; part of their Complete plan). Turn it on there, then set `VITE_CAVOS_SOCIAL_RECOVERY=true` in `client/.env` (and on Vercel). The app then restores the wallet on any browser the user signs in on.
+
+### Passkeys
+
+Nothing to set up, but a passkey belongs to the domain it was made on: one from `localhost` doesn't work on the deployed site. The site's address has to be listed in the server's `CLIENT_ORIGIN`. Set `TREASURY_SECRET` on the server too, because the relay account's key is derived from it. The passkey is the wallet's only key, so deleting it means losing the wallet.
 
 ### Fystack (optional, sandbox only)
 

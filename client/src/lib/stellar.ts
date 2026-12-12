@@ -1,3 +1,5 @@
+import { passkeyBalance } from './api';
+
 export const HORIZON_URL = (import.meta.env.VITE_HORIZON_URL || 'https://horizon-testnet.stellar.org').replace(/\/$/, '');
 export const FRIENDBOT_URL = 'https://friendbot.stellar.org';
 
@@ -5,8 +7,11 @@ export const FRIENDBOT_URL = 'https://friendbot.stellar.org';
 export const USDC_ISSUER =
   import.meta.env.VITE_USDC_ISSUER || 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
 
+// a passkey wallet is a smart contract, so its address starts with C
+export const isPasskeyAddress = (address: string) => address.startsWith('C');
+
 export const explorerAccountUrl = (address: string) =>
-  `https://stellar.expert/explorer/testnet/account/${address}`;
+  `https://stellar.expert/explorer/testnet/${isPasskeyAddress(address) ? 'contract' : 'account'}/${address}`;
 
 export const explorerTxUrl = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
@@ -24,6 +29,10 @@ interface HorizonBalance {
 }
 
 export async function fetchBalances(address: string, signal?: AbortSignal): Promise<AccountBalances> {
+  if (isPasskeyAddress(address)) {
+    const { xlm } = await passkeyBalance(address, signal);
+    return { exists: xlm > 0, xlm, usdc: null };
+  }
   const res = await fetch(`${HORIZON_URL}/accounts/${address}`, { signal });
 
   // Horizon 404s until the account holds the 1 XLM base reserve.

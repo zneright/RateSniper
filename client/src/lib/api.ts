@@ -1,4 +1,4 @@
-import { activeAccount, authHeader, clearSession } from './session';
+import { activeAccount, authHeader, clearSession, sessionFor } from './session';
 import type { HistoryRange, Pair, PricePoint, RatesSnapshot, Snipe, SnipeDraft } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
@@ -14,14 +14,16 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
   const { timeoutMs = 15_000, ...rest } = init ?? {};
+  const account = activeAccount();
+  const auth = authHeader();
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
       ...rest,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: rest.signal ? AbortSignal.any([rest.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
       headers: {
         'Content-Type': 'application/json',
-        ...authHeader(),
+        ...auth,
         ...rest.headers,
       },
     });
@@ -34,9 +36,8 @@ export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: nu
 
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    // the session lapsed or was never made: drop it so the app asks the wallet again
-    const account = activeAccount();
-    if (res.status === 401 && body?.code === 'auth' && account) clearSession(account);
+    // the session lapsed or was turned down: drop it so the app asks the wallet again
+    if (res.status === 401 && body?.code === 'auth' && account && (auth.Authorization || !sessionFor(account))) clearSession(account);
     const msg = body && typeof body.error === 'string' ? body.error : `Request failed (${res.status})`;
     throw new ApiError(msg, res.status);
   }
@@ -65,7 +66,15 @@ export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${e
 export const createSnipe = (owner: string, draft: SnipeDraft) =>
   api<Snipe>('/api/snipes', { method: 'POST', body: JSON.stringify({ ...draft, owner }) });
 
-export const getDepositXdr = (id: string) => api<{ xdr: string }>(`/api/snipes/${id}/deposit`).then((r) => r.xdr);
+// the transfer a passkey wallet signs; other wallets get a ready-made payment instead
+export interface DepositCall {
+  contract: string;
+  from: string;
+  to: string;
+  amount: string; // stroops
+}
+export type DepositRequest = { xdr: string } | { call: DepositCall };
+export const getDeposit = (id: string) => api<DepositRequest>(`/api/snipes/${id}/deposit`);
 
 // Horizon can take a few seconds to confirm
 export const submitDeposit = (id: string, signedXdr: string) =>
@@ -97,6 +106,19 @@ export const authChallenge = (account: string) =>
   api<{ transaction: string; networkPassphrase: string }>('/api/auth/challenge', { method: 'POST', body: JSON.stringify({ account }) });
 export const authToken = (transaction: string) =>
   api<{ token: string; account: string; expiresAt: string }>('/api/auth/token', { method: 'POST', body: JSON.stringify({ transaction }) });
+
+export interface WalletSession {
+  token: string;
+  account: string;
+  expiresAt: string;
+}
+export const passkeyChallenge = () => api<{ challenge: string }>('/api/passkey/challenge', { method: 'POST' });
+export const passkeyToken = (assertion: { keyId: string; clientDataJSON: string; authenticatorData: string; signature: string }) =>
+  api<WalletSession>('/api/passkey/token', { method: 'POST', body: JSON.stringify(assertion) });
+// puts the wallet on-chain, so it waits for a ledger or two
+export const createPasskeyWallet = (signedXdr: string) =>
+  api<WalletSession>('/api/passkey/wallets', { method: 'POST', body: JSON.stringify({ signedXdr }), timeoutMs: 60_000 });
+export const passkeyBalance = (address: string, signal?: AbortSignal) => api<{ xlm: number }>(`/api/passkey/balance/${address}`, signal && { signal });
 
 export type SnipeEdit = Partial<Pick<Snipe, 'targetRate' | 'recipient'>> & { sendBy?: string | null; floorRate?: number | null };
 export const editSnipe = (id: string, patch: SnipeEdit) => api<Snipe>(`/api/snipes/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });

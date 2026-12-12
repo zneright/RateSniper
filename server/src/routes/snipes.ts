@@ -4,7 +4,8 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
 import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
-import { buildDepositXdr, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
+import { buildDeposit, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
+import { isWallet } from '../services/passkey.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { getSnipe, insertSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import { PAIRS, type Pair, type Recipient, type Snipe } from '../types.js';
@@ -54,7 +55,7 @@ function parseRecipient(raw: unknown): Recipient | string {
 function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'idempotencyKey'> | string {
   const owner = str(body.owner, 56);
   if (!owner) return 'owner is required';
-  if (owner !== 'guest' && !StrKey.isValidEd25519PublicKey(owner)) return 'owner must be a Stellar address or "guest"';
+  if (owner !== 'guest' && !isWallet(owner)) return 'owner must be a Stellar address or "guest"';
 
   const pair = body.pair as Pair;
   if (!PAIRS.includes(pair)) return `pair must be one of ${PAIRS.join(', ')}`;
@@ -230,7 +231,7 @@ snipesRouter.get('/:id/deposit', async (req, res, next) => {
       res.status(409).json({ error: 'This snipe is not waiting for a deposit' });
       return;
     }
-    res.json({ xdr: await buildDepositXdr(snipe), deposit: snipe.deposit });
+    res.json({ ...(await buildDeposit(snipe)), deposit: snipe.deposit });
   } catch (err) {
     if (err instanceof DepositError) {
       res.status(400).json({ error: err.message });
@@ -260,7 +261,7 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
       return;
     }
     const deposit = await submitDeposit(snipe, xdr, async (hash) => {
-      await updateSnipe(snipe.id, { deposit: { ...snipe.deposit!, pendingHash: hash } });
+      await updateSnipe(snipe.id, { deposit: { ...snipe.deposit!, pendingHash: hash, pendingAt: new Date().toISOString() } });
     });
     const live = await transitionSnipe(snipe.id, 'AWAITING_DEPOSIT', { status: 'WATCHING', deposit, error: undefined });
     console.log(`[deposit] ${snipe.id} funded with ${deposit.amount} XLM (${deposit.txHash})`);

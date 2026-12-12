@@ -25,6 +25,8 @@ export interface PayoutReceipt {
   txHash?: string;
   explorerUrl?: string;
   note?: string;
+  // set while the money sits with the relay account on its way to a passkey wallet
+  relayTxHash?: string;
 }
 
 // The user's own funds, sent from their wallet to the vault before the snipe goes live.
@@ -39,6 +41,7 @@ export interface Deposit {
   memo: string;
   // hash of a signed deposit we've submitted but not seen confirmed yet
   pendingHash?: string;
+  pendingAt?: string;
   txHash?: string;
   explorerUrl?: string;
   confirmedAt?: string;
@@ -98,6 +101,10 @@ export interface Snipe {
   deposit?: Deposit;
   // set once money is owed back: the snipe was cancelled, or its payout was refused for good
   refundKey?: string;
+  // a passkey wallet's refund goes through the relay account: the second transfer's hash,
+  // saved before it's sent
+  forwardTxHash?: string;
+  forwardAt?: string;
   refund?: PayoutReceipt;
 }
 

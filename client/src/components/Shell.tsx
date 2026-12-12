@@ -196,7 +196,7 @@ function WalletBlock({ wallet }: { wallet: Wallet }) {
           <Icon name="wallet" className="size-[18px]" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">{wallet.user?.email ?? t('Your wallet')}</p>
+          <p className="truncate text-[13px] font-medium">{wallet.user?.email ?? t(wallet.viaPasskey ? 'Passkey wallet' : 'Your wallet')}</p>
           <p className="font-mono text-[12px] text-muted" title={wallet.address}>
             {shortAddress(wallet.address)}
           </p>
@@ -219,16 +219,9 @@ function WalletBlock({ wallet }: { wallet: Wallet }) {
 
 function WalletButton({ wallet, full }: { wallet: Wallet; full?: boolean }) {
   const width = full ? 'w-full' : '';
-  if (!wallet.configured) {
-    return (
-      <Button size="sm" variant="primary" disabled className={width} title="Set VITE_CAVOS_APP_ID in client/.env">
-        {t('Sign in')}
-      </Button>
-    );
-  }
   if (wallet.address) {
     return (
-      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px]" title={t('Sign out')}>
+      <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Sign out')}>
         <span className="size-1.5 rounded-full bg-positive" />
         {shortAddress(wallet.address)}
       </button>

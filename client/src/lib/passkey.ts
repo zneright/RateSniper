@@ -1,0 +1,105 @@
+import { ApiError, createPasskeyWallet, passkeyChallenge, passkeyToken, type DepositCall } from './api';
+import { clearSession, onSessionChange, saveSession, sessionFor } from './session';
+
+// Passkey wallets: a Stellar smart contract that only obeys the passkey on your device.
+// Passkey Kit and the Stellar SDK are big, so they load when someone actually uses one.
+
+const KEY = 'rs:passkey';
+const EVENT = 'rs:passkey';
+const RPC_URL = 'https://soroban-testnet.stellar.org';
+const PASSPHRASE = 'Test SDF Network ; September 2015';
+const WALLET_WASM = '97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e';
+
+export interface PasskeyWallet {
+  keyId: string;
+  address: string;
+}
+
+export const passkeysSupported = () => typeof window.PublicKeyCredential === 'function';
+
+// Signed in means: this browser knows the wallet and the server's session is still good.
+// Once it lapses one tap signs in again; we never raise a passkey prompt unasked.
+export function currentPasskey(): PasskeyWallet | null {
+  try {
+    const w = JSON.parse(localStorage.getItem(KEY) ?? 'null') as PasskeyWallet | null;
+    return w?.address && w.keyId && sessionFor(w.address) ? w : null;
+  } catch {
+    return null;
+  }
+}
+
+function remember(wallet: PasskeyWallet) {
+  localStorage.setItem(KEY, JSON.stringify(wallet));
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export function forgetPasskey() {
+  const w = currentPasskey();
+  localStorage.removeItem(KEY);
+  if (w) clearSession(w.address);
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export function onPasskeyChange(fn: () => void) {
+  window.addEventListener(EVENT, fn);
+  const off = onSessionChange(fn);
+  return () => {
+    window.removeEventListener(EVENT, fn);
+    off();
+  };
+}
+
+async function openKit() {
+  const [{ PasskeyKit, PasskeyClient, SACClient }, { MemoryStorage }] = await Promise.all([import('passkey-kit'), import('passkey-kit/storage')]);
+  const kit = new PasskeyKit({
+    rpcUrl: RPC_URL,
+    networkPassphrase: PASSPHRASE,
+    walletWasmHash: WALLET_WASM,
+    rpId: window.location.hostname,
+    allowedOrigins: [window.location.origin],
+    storage: new MemoryStorage(),
+  });
+  return { kit, PasskeyClient, SACClient };
+}
+
+// Two prompts: one makes the passkey, one ties it to the new wallet's address.
+export async function createPasskey(): Promise<void> {
+  const { kit } = await openKit();
+  // a discoverable passkey, so signing in later needs no username
+  const made = await kit.createWallet('RateSniper', 'RateSniper', {
+    authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'preferred' },
+  });
+  const session = await createPasskeyWallet(made.signedTx);
+  saveSession(session.account, session);
+  remember({ keyId: made.keyIdBase64, address: session.account });
+}
+
+export async function signInWithPasskey(): Promise<void> {
+  const [{ startAuthentication }, { challenge }] = await Promise.all([import('@simplewebauthn/browser'), passkeyChallenge()]);
+  const { id, response } = await startAuthentication({
+    optionsJSON: { challenge, rpId: window.location.hostname, userVerification: 'preferred', timeout: 60_000 },
+  });
+  const session = await passkeyToken({
+    keyId: id,
+    clientDataJSON: response.clientDataJSON,
+    authenticatorData: response.authenticatorData,
+    signature: response.signature,
+  });
+  saveSession(session.account, session);
+  remember({ keyId: id, address: session.account });
+}
+
+// Signs one token transfer out of the wallet. The server checks it and pays the network fee.
+export async function signPasskeyTransfer(call: DepositCall): Promise<string> {
+  const wallet = currentPasskey();
+  if (!wallet || wallet.address !== call.from) throw new ApiError('Sign in with your passkey again to deposit', 401);
+  const { kit, PasskeyClient, SACClient } = await openKit();
+  // the server matched this address to the passkey when it signed in
+  kit.wallet = new PasskeyClient({ contractId: wallet.address, rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE });
+  kit.keyId = wallet.keyId;
+  const token = new SACClient({ rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE }).getSACClient(call.contract);
+  const tx = await token.transfer({ from: call.from, to: call.to, amount: BigInt(call.amount) });
+  await kit.sign(tx);
+  if (!tx.built) throw new Error('The deposit could not be prepared');
+  return tx.built.toXDR();
+}

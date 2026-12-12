@@ -1,9 +1,10 @@
 import { config, fystackConfigured } from '../config.js';
 import type { PayoutProviderName, PayoutReceipt, Snipe } from '../types.js';
 import { getRate } from './reflector.js';
+import { isPasskeyWallet, relayAddress } from './passkey.js';
 import { describe, sendPayment, settlementAddress, treasuryInfo, txSucceeded } from './treasury.js';
 
-const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
+export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
 export interface PayoutHooks {
   // called with the tx hash right before broadcast (treasury rail only)
@@ -292,7 +293,8 @@ export async function executeRefund(snipe: Snipe, hooks: PayoutHooks = {}): Prom
   if (!snipe.refundKey) throw new Error('Refund key missing');
   return send(
     {
-      destination: snipe.owner,
+      // Fystack only pays G… addresses, so a passkey wallet's refund goes by way of the relay
+      destination: isPasskeyWallet(snipe.owner) ? await relayAddress() : snipe.owner,
       usdc: snipe.amount,
       fixedXlm: snipe.refundXlm ?? d.amount,
       memo: `Refund ${snipe.id.slice(0, 8)}`,

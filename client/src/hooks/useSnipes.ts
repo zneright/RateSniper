@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { useToast } from '../components/Toast';
-import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
+import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
 import { formatRate, formatSavings, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
@@ -35,7 +35,7 @@ export interface SnipeGate {
 
 export function useSnipes(
   owner: string,
-  signXdr?: (xdr: string) => Promise<string>,
+  signDeposit?: (d: DepositRequest) => Promise<string>,
   gate: SnipeGate = { ready: true, message: null },
   intervalMs = 10_000,
 ) {
@@ -143,17 +143,17 @@ export function useSnipes(
     setSnipes((prev) => [s, ...prev.filter((p) => p.id !== s.id)]);
   };
 
-  // build the payment on the server, sign it in the Cavos wallet, let the server check and submit it
+  // build the payment on the server, sign it in the user's wallet, let the server check and submit it
   const fund = useCallback(
     async (id: string) => {
-      if (!signXdr) {
+      if (!signDeposit) {
         toast({ tone: 'error', title: 'Sign in to deposit' });
         return;
       }
       setPending(id);
       inFlight.current = id;
       try {
-        const signed = await signXdr(await getDepositXdr(id));
+        const signed = await signDeposit(await getDeposit(id));
         const live = await submitDeposit(id, signed);
         upsert(live);
         toast({
@@ -170,7 +170,7 @@ export function useSnipes(
         refresh();
       }
     },
-    [signXdr, toast, refresh],
+    [signDeposit, toast, refresh],
   );
 
   const nextMonth = useCallback(

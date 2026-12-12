@@ -3,7 +3,10 @@ import { useCallback, useState } from 'react';
 import { useCavos } from '@cavos/kit/react';
 import { clearSession } from '../lib/session';
 import { walletErrorText } from '../lib/walletErrors';
+import type { DepositRequest } from '../lib/api';
+import { signPasskeyTransfer } from '../lib/passkey';
 import { USDC_ISSUER } from '../lib/stellar';
+import { usePasskey } from './usePasskey';
 
 export const CAVOS_APP_ID = import.meta.env.VITE_CAVOS_APP_ID ?? '';
 
@@ -12,7 +15,10 @@ export function useWallet() {
   const [trustlinePending, setTrustlinePending] = useState(false);
 
   const stellar = cavos.wallet?.chain === 'stellar' ? cavos.wallet : null;
-  const address = cavos.address && cavos.address.startsWith('G') ? cavos.address : null;
+  const passkey = usePasskey();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const viaPasskey = passkey.wallet !== null;
+  const address = passkey.wallet?.address ?? (cavos.address && cavos.address.startsWith('G') ? cavos.address : null);
 
   // Sponsored by the Cavos relayer, so it works on an account holding 0 XLM.
   const addUsdcTrustline = useCallback(async () => {
@@ -37,6 +43,16 @@ export function useWallet() {
     [stellar, cavos],
   );
 
+  const signDeposit = useCallback((d: DepositRequest) => ('call' in d ? signPasskeyTransfer(d.call) : signXdr(d.xdr)), [signXdr]);
+
+  const signInWithCavos = () => {
+    setDialogOpen(false);
+    markSigningIn();
+    cavos.clearAuthError();
+    cavos.openModal();
+  };
+  const closeDialog = useCallback(() => setDialogOpen(false), []);
+
   const [passkeyPending, setPasskeyPending] = useState(false);
   const withPasskey = useCallback(async (fn: () => Promise<void>) => {
     setPasskeyPending(true);
@@ -50,10 +66,11 @@ export function useWallet() {
   return {
     configured: Boolean(CAVOS_APP_ID),
     address,
-    user: cavos.user,
+    viaPasskey,
+    user: viaPasskey ? null : cavos.user,
     isAuthenticated: cavos.isAuthenticated,
-    connecting: cavos.isLoading || cavos.walletStatus.isDeploying,
-    needsDeviceApproval: cavos.walletStatus.needsDeviceApproval,
+    connecting: !viaPasskey && (cavos.isLoading || cavos.walletStatus.isDeploying),
+    needsDeviceApproval: !viaPasskey && cavos.walletStatus.needsDeviceApproval,
     // how a new browser gets the key: 'enclave' restores it from the login, the others need a step from the user
     deviceAuthorization: cavos.deviceAuthorization,
     authorizingDevice: cavos.authorizingDevice,
@@ -70,19 +87,23 @@ export function useWallet() {
     approveWithPasskey: () => withPasskey(cavos.approveDeviceWithPasskey),
     passkeyPending,
     authError: cavos.authError ? walletErrorText(cavos.authError) : null,
+    // opens our dialog, which offers Cavos or a passkey
     signIn: () => {
-      markSigningIn();
-      cavos.clearAuthError();
-      cavos.openModal();
+      passkey.clearError();
+      setDialogOpen(true);
     },
+    signInWithCavos,
+    signInDialog: { open: dialogOpen && !address, close: closeDialog, passkey },
     // the wallet object exists only once Cavos has set it up in this tab
-    walletReady: Boolean(stellar),
+    walletReady: viaPasskey || Boolean(stellar),
     signOut: async () => {
+      if (viaPasskey) return passkey.signOut();
       if (address) clearSession(address);
       await cavos.logout();
     },
     addUsdcTrustline,
     signXdr,
+    signDeposit,
     trustlinePending,
   };
 }

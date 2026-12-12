@@ -65,7 +65,7 @@ export async function verifyChallenge(signedXdr: string) {
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 
-async function issueSession(account: string) {
+export async function issueSession(account: string) {
   const { hmac } = await serverKeys();
   const expiresAt = Date.now() + SESSION_TTL_MS;
   const body = b64(JSON.stringify({ a: account, e: expiresAt }));

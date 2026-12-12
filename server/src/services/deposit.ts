@@ -10,6 +10,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { config } from '../config.js';
 import type { Deposit, Snipe } from '../types.js';
+import { depositCall, FORWARD_TTL_MS, isPasskeyWallet, passkeyBalance, PasskeyError, submitPasskeyTransfer } from './passkey.js';
 import { activeProvider, fystackVaultAddress } from './payout.js';
 import { getRate } from './reflector.js';
 import { describe, treasuryAddress, txSucceeded } from './treasury.js';
@@ -42,10 +43,20 @@ export async function planDeposit(id: string, usdc: number): Promise<Deposit> {
   };
 }
 
-// An unsigned payment from the owner's wallet to the vault. The client has Cavos sign it.
-export async function buildDepositXdr(snipe: Snipe): Promise<string> {
+const notEnough = (d: Deposit, xlm: number) =>
+  new DepositError(`Not enough XLM: this snipe needs ${Number(d.amount).toFixed(2)} XLM and your wallet has ${xlm.toFixed(2)}`);
+
+// What the owner's wallet has to sign: a payment to the vault for a Cavos wallet,
+// a token transfer for a passkey wallet.
+export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { call: ReturnType<typeof depositCall> }> {
   const d = snipe.deposit;
   if (!d) throw new DepositError('This snipe has no deposit to make');
+
+  if (isPasskeyWallet(snipe.owner)) {
+    const xlm = await passkeyBalance(snipe.owner);
+    if (xlm < Number(d.amount)) throw notEnough(d, xlm);
+    return { call: depositCall(snipe.owner, d.destination, d.amount) };
+  }
 
   let account: Horizon.AccountResponse;
   try {
@@ -58,17 +69,15 @@ export async function buildDepositXdr(snipe: Snipe): Promise<string> {
   }
   const xlm = Number(account.balances.find((b) => b.asset_type === 'native')?.balance ?? 0);
   if (xlm < Number(d.amount) + SENDER_BUFFER_XLM) {
-    throw new DepositError(
-      `Not enough XLM: this snipe needs ${Number(d.amount).toFixed(2)} XLM and your wallet has ${xlm.toFixed(2)}`,
-    );
+    throw notEnough(d, xlm);
   }
 
-  return new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
     .addOperation(Operation.payment({ destination: d.destination, asset: Asset.native(), amount: d.amount }))
     .addMemo(Memo.text(d.memo))
     .setTimeout(180)
-    .build()
-    .toXDR();
+    .build();
+  return { xdr: tx.toXDR() };
 }
 
 const memoText = (tx: Transaction) => {
@@ -110,6 +119,7 @@ export async function submitDeposit(
   signedXdr: string,
   onSubmitting: (hash: string) => Promise<void>,
 ): Promise<Deposit> {
+  if (isPasskeyWallet(snipe.owner)) return submitPasskeyDeposit(snipe, signedXdr, onSubmitting);
   const tx = checkSigned(snipe, signedXdr);
   const hash = Buffer.from(tx.hash()).toString('hex');
   await onSubmitting(hash);
@@ -124,10 +134,29 @@ export async function submitDeposit(
   return confirmed(snipe.deposit!, hash);
 }
 
+async function submitPasskeyDeposit(snipe: Snipe, signedXdr: string, onSubmitting: (hash: string) => Promise<void>) {
+  const d = snipe.deposit!;
+  // Two classic payments share a sequence number, so only one can land. Two passkey
+  // transfers don't, so make sure an earlier try is dead before sending another.
+  if (d.pendingHash) {
+    const landed = await txSucceeded(d.pendingHash);
+    if (landed) return confirmed(d, d.pendingHash);
+    if (landed === null && Date.now() - Date.parse(d.pendingAt ?? '1970-01-01') < FORWARD_TTL_MS) {
+      throw new DepositError('Your last deposit is still confirming. Give it a minute.');
+    }
+  }
+  try {
+    return confirmed(d, await submitPasskeyTransfer(signedXdr, snipe.owner, d.destination, d.amount, onSubmitting));
+  } catch (err) {
+    throw err instanceof PasskeyError ? new DepositError(err.message) : err;
+  }
+}
+
 export function confirmed(d: Deposit, hash: string): Deposit {
   return {
     ...d,
     pendingHash: undefined,
+    pendingAt: undefined,
     txHash: hash,
     explorerUrl: explorerTx(hash),
     confirmedAt: new Date().toISOString(),

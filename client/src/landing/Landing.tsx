@@ -500,11 +500,12 @@ function Safety() {
             ))}
           </dl>
           <p className="mt-10 text-[14px] leading-relaxed text-muted">
-            {tn('Built on {stellar} for settlement, {reflector} for prices, {fystack} for the payout wallet and {cavos} for sign-in without a seed phrase.', {
+            {tn('Built on {stellar} for settlement, {reflector} for prices, {fystack} for the payout wallet, and {cavos} or a {passkey} for sign-in without a seed phrase.', {
               stellar: <span key="s" className="font-semibold text-fg">Stellar</span>,
               reflector: <span key="r" className="font-semibold text-fg">Reflector</span>,
               fystack: <span key="f" className="font-semibold text-fg">Fystack</span>,
               cavos: <span key="c" className="font-semibold text-fg">Cavos</span>,
+              passkey: <span key="p" className="font-semibold text-fg">passkey</span>,
             }) as ReactNode[]}
           </p>
         </div>

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { usingDb } from '../db.js';
-import { getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
+import { claimForward, getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import type { PayoutReceipt, Snipe, TriggerReason } from '../types.js';
-import { executePayout, executeRefund, neverSent, outcomeUnknown, PayoutRejectedError } from './payout.js';
+import { FORWARD_TTL_MS, forwardXlm, isPasskeyWallet } from './passkey.js';
+import { executePayout, executeRefund, explorerTx, neverSent, outcomeUnknown, PayoutRejectedError, refreshPendingPayout } from './payout.js';
 import { describe, txSucceeded } from './treasury.js';
 
 export class SnipeStateError extends Error {}
@@ -139,8 +140,7 @@ export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
       },
     });
     console.log(`[refund] ${snipe.id} ${refund.amount} XLM back to ${snipe.owner} (${refund.txHash ?? refund.reference})`);
-    // a failed snipe keeps the reason it failed
-    return (await updateSnipe(snipe.id, { refund, pendingTxHash: undefined, ...(snipe.status === 'CANCELLED' && { error: undefined }) }))!;
+    return await settleRefund(snipe, refund);
   } catch (err) {
     const message = describe(err);
     console.error(`[refund] ${snipe.id} failed: ${message}`);
@@ -149,6 +149,58 @@ export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
       // that withdrawal is dead and its key would only replay it, so the next try needs a new one
       ...(err instanceof PayoutRejectedError && { refundKey: randomUUID() }),
     }))!;
+  } finally {
+    inFlight.delete(snipe.id);
+  }
+}
+
+// Records a refund that left the vault. For a passkey wallet it's only halfway: the money is
+// with the relay account now, and the refund stays pending until it's passed on.
+async function settleRefund(snipe: Snipe, sent: PayoutReceipt): Promise<Snipe> {
+  // a failed snipe keeps the reason it failed
+  const clear = { pendingTxHash: undefined, ...(snipe.status === 'CANCELLED' && { error: undefined }) };
+  if (!isPasskeyWallet(snipe.owner)) return (await updateSnipe(snipe.id, { refund: sent, ...clear }))!;
+  const refund: PayoutReceipt = { ...sent, status: 'PENDING', destination: snipe.owner, relayTxHash: sent.txHash, txHash: undefined, explorerUrl: undefined };
+  const saved = (await updateSnipe(snipe.id, { refund, ...clear }))!;
+  return sent.txHash ? forwardRefund(saved) : saved;
+}
+
+async function forwardRefund(snipe: Snipe): Promise<Snipe> {
+  const refund = snipe.refund!;
+  const done = async (hash: string) => {
+    console.log(`[refund] ${snipe.id} ${refund.amount} XLM passed on to ${snipe.owner} (${hash})`);
+    return (await updateSnipe(snipe.id, { refund: { ...refund, status: 'SUCCESS', txHash: hash, explorerUrl: explorerTx(hash), note: 'Deposit returned' } }))!;
+  };
+  try {
+    const last = snipe.forwardTxHash;
+    if (last) {
+      const landed = await txSucceeded(last);
+      if (landed) return await done(last);
+      // it can still land until it expires
+      if (landed === null && Date.now() - Date.parse(snipe.forwardAt!) < FORWARD_TTL_MS) return snipe;
+    }
+    return await done(
+      await forwardXlm(snipe.owner, refund.amount, async (hash) => {
+        if (!(await claimForward(snipe.id, last, hash))) throw new Error('already being passed on');
+      }),
+    );
+  } catch (err) {
+    console.warn(`[refund] ${snipe.id} not passed on yet, will retry: ${describe(err)}`);
+    return snipe;
+  }
+}
+
+// worker: move a pending refund along
+export async function followRefund(snipe: Snipe): Promise<void> {
+  if (inFlight.has(snipe.id)) return;
+  inFlight.add(snipe.id);
+  try {
+    if (snipe.refund?.relayTxHash) {
+      await forwardRefund(snipe);
+      return;
+    }
+    const sent = await refreshPendingPayout(snipe, snipe.refund);
+    if (sent) await settleRefund(snipe, sent);
   } finally {
     inFlight.delete(snipe.id);
   }

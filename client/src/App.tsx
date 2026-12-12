@@ -1,6 +1,7 @@
 import { TelegramAlerts } from './components/TelegramAlerts';
 import { AccountCard } from './components/AccountCard';
 import { LogoLoader } from './components/Logo';
+import { SignInDialog } from './components/SignInDialog';
 import { Shell } from './components/Shell';
 import { useBalances } from './hooks/useBalances';
 import { receiptId, useHashView, type View } from './hooks/useHashView';
@@ -69,8 +70,12 @@ function AppShell({ view, go }: { view: Exclude<View, 'home' | 'receipt'>; go: (
     [wallet.address, session.ready, session.state, session.error, session.retry],
   );
   // no wallet yet: snipes go under a shared guest owner so the demo still works
-  const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signXdr : undefined, gate);
+  const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signDeposit : undefined, gate);
   const { snipes, create, simulate, cancel, fund, edit, nextMonth, pending } = snipeState;
+
+  // a deposit or refund just landed, so don't wait for the next balance poll
+  const moved = snipes.map((s) => `${s.deposit?.txHash ?? ''}${s.refund?.txHash ?? ''}`).join();
+  useEffect(() => void refresh(), [moved, refresh]);
 
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').length;
 
@@ -85,6 +90,7 @@ function AppShell({ view, go }: { view: Exclude<View, 'home' | 'receipt'>; go: (
       apiStatus={apiStatus}
       watchingCount={watchingCount}
     >
+        <SignInDialog wallet={wallet} />
         {view === 'vault' && (
           <Vault
             account={

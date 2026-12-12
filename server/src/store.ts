@@ -119,6 +119,11 @@ export function updateSnipe(id: string, patch: Patch): Promise<Snipe | undefined
   return change(id, () => true, patch);
 }
 
+// Saves the hash of a refund's second transfer, unless another server got there first.
+export function claimForward(id: string, previous: string | undefined, hash: string): Promise<Snipe | undefined> {
+  return change(id, (s) => s.refund?.status === 'PENDING' && s.forwardTxHash === previous, { forwardTxHash: hash, forwardAt: new Date().toISOString() });
+}
+
 // Compare-and-set on status. Returns undefined if the snipe isn't in `from`,
 // which is how the worker and the demo button avoid executing the same snipe twice.
 export function transitionSnipe(id: string, from: Snipe['status'] | Snipe['status'][], patch: Patch): Promise<Snipe | undefined> {

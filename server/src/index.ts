@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { ensureStore } from './store.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
+import { passkeyRouter } from './routes/passkey.js';
 import { ratesRouter } from './routes/rates.js';
 import { receiptsRouter } from './routes/receipts.js';
 import { snipesRouter } from './routes/snipes.js';
@@ -29,11 +30,15 @@ app.use(bodyErrors);
 // per-IP limits on anything that writes, signs or pays
 app.use('/api', writeLimit(rateLimit('write', 60, 10 * 60_000)));
 app.use('/api/auth', rateLimit('sign-in', 30, 10 * 60_000));
+// each new wallet costs the relay a network fee
+app.use('/api/passkey/wallets', rateLimit('wallet', 6, 60 * 60_000));
+app.use('/api/passkey', rateLimit('passkey', 150, 10 * 60_000));
 app.use('/api/telegram', writeLimit(rateLimit('Telegram', 15, 10 * 60_000)));
 app.use(/^\/api\/snipes\/[^/]+\/(simulate|next-month)$/, rateLimit('demo payout', 12, 10 * 60_000));
 
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
+app.use('/api/passkey', passkeyRouter);
 app.use('/api/rates', ratesRouter);
 app.use('/api/receipts', receiptsRouter);
 app.use('/api/snipes', snipesRouter);

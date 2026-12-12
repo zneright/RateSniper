@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { authChallenge, authToken } from '../lib/api';
 import { isVaultLoadError, walletErrorText } from '../lib/walletErrors';
 import { onSessionChange, saveSession, sessionFor, setActiveAccount } from '../lib/session';
@@ -20,8 +20,10 @@ export function useSession(account: string | null, signXdr: (xdr: string) => Pro
 
   useEffect(() => onSessionChange(() => setVersion((v) => v + 1)), []);
 
+  // before any effect in a child can send a request for this wallet
+  useLayoutEffect(() => setActiveAccount(account), [account]);
+
   useEffect(() => {
-    setActiveAccount(account);
     if (!account) {
       setState('none');
       return;
