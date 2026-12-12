@@ -4,7 +4,9 @@ export const PAIRS: Pair[] = ['USD/PHP', 'USD/TRY', 'XLM/USD'];
 
 export type SnipeStatus =
   | 'AWAITING_DEPOSIT'
-  | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
+  | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED'
+  // a rate alert that went off; nothing was sent
+  | 'ALERTED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
@@ -45,6 +47,9 @@ export interface Deposit {
 export interface Snipe {
   id: string;
   owner: string;
+  // 'alert' only tells the owner when the rate gets there: no amount, deposit or payout.
+  // Its recipient is the owner's own address, never paid.
+  kind?: 'send' | 'alert';
   pair: Pair;
   amount: number;
   targetRate: number;

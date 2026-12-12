@@ -56,6 +56,13 @@ export function alertFor(prev: Snipe, next: Snipe): string | null {
   const wasDone = prev.status === 'EXECUTED' && prev.payout?.status === 'SUCCESS';
   if (payoutDone && !wasDone) return paid(next);
 
+  if (next.status === 'ALERTED' && prev.status !== 'ALERTED') {
+    return (
+      `<b>Rate alert: ${next.pair} hit ${rate(next, next.executedRate)}</b>\n` +
+      `That's at or above your ${rate(next, next.targetRate)} target. Open RateSniper if you want to send now.`
+    );
+  }
+
   if (next.status === 'FAILED' && prev.status !== 'FAILED') {
     return `<b>Snipe failed</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? 'Payout could not be sent')}`;
   }
@@ -69,6 +76,7 @@ export function alertFor(prev: Snipe, next: Snipe): string | null {
   }
 
   if (next.status === 'WATCHING' && prev.status === 'WATCHING' && next.editedAt && next.editedAt !== prev.editedAt) {
+    if (next.kind === 'alert') return `<b>Alert updated</b>\nWatching ${next.pair} for ${rate(next, next.targetRate)} or better.`;
     const nets = [
       next.sendBy ? `send by ${new Date(next.sendBy).toUTCString().slice(5, 22)} UTC` : null,
       next.floorRate ? `stop-loss ${rate(next, next.floorRate)}` : null,

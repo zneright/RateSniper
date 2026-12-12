@@ -47,6 +47,11 @@ export function EditSnipe({
     setSaving(true);
     setError(null);
     try {
+      if (s.kind === 'alert') {
+        await onSave({ targetRate: t });
+        onClose();
+        return;
+      }
       await onSave({
         targetRate: t,
         sendBy: sendBy ? new Date(sendBy).toISOString() : null,
@@ -68,19 +73,23 @@ export function EditSnipe({
 
   return (
     <form onSubmit={submit} className="view-in mt-4 rounded-xl border border-line bg-bg/60 p-4">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label={`Send when ${s.pair} reaches`} htmlFor={id('target')}>
+      <div className={s.kind === 'alert' ? 'max-w-xs' : 'grid gap-4 sm:grid-cols-3'}>
+        <Field label={s.kind === 'alert' ? `Alert when ${s.pair} reaches` : `Send when ${s.pair} reaches`} htmlFor={id('target')}>
           <Input id={id('target')} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} className="num" />
         </Field>
+        {s.kind !== 'alert' && (
+          <>
         <Field label="Send by" htmlFor={id('sendby')} hint="Optional">
           <Input id={id('sendby')} type="datetime-local" value={sendBy} onChange={(e) => setSendBy(e.target.value)} />
         </Field>
         <Field label="Stop-loss" htmlFor={id('floor')} hint="Optional">
           <Input id={id('floor')} inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} className="num" placeholder="None" />
         </Field>
+          </>
+        )}
       </div>
 
-      <div className="mt-4">
+      <div className={s.kind === 'alert' ? 'hidden' : 'mt-4'}>
         {s.recipient.kind === 'stellar' ? (
           <Field label="Recipient address" htmlFor={id('addr')}>
             <Input id={id('addr')} value={address} onChange={(e) => setAddress(e.target.value)} className="font-mono text-[13px]" spellCheck={false} />
@@ -102,7 +111,7 @@ export function EditSnipe({
 
       {warn && <p className="mt-3 text-[13px] text-warn">{warn}</p>}
       {error && <p className="mt-3 text-[13px] text-negative">{error}</p>}
-      <p className="mt-3 text-[12px] text-faint">The amount can't change because it's already deposited. To send a different amount, cancel and create a new snipe.</p>
+      <p className={s.kind === 'alert' ? 'hidden' : 'mt-3 text-[12px] text-faint'}>The amount can't change because it's already deposited. To send a different amount, cancel and create a new snipe.</p>
 
       <div className="mt-4 flex justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={saving}>

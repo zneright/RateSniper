@@ -46,6 +46,7 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
+- Not ready to send? Switch New snipe to **Just alert me**. You pick a pair and a target, nothing is deposited, and when the oracle gets there you get a Telegram message and a notice in the app. Alerts belong to a signed-in wallet so they have somewhere to go.
 - Changed your mind? **Edit** a waiting snipe to move the target, the deadline, the stop-loss or the recipient without cancelling and depositing again. The amount stays fixed because it is already deposited, and an edit is refused once a payout has started.
 - The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Home screen adds those up.
 - You get the transaction link. The app shows a toast if it happens while you have it open, and if you connected Telegram, a message on your phone with the rate, the amount and what waiting saved you.

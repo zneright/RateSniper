@@ -85,6 +85,7 @@ const STATUS_STYLES: Record<SnipeStatus, string> = {
   EXECUTED: 'text-positive',
   FAILED: 'text-negative',
   CANCELLED: 'text-faint',
+  ALERTED: 'text-positive',
 };
 
 const STATUS_LABEL: Record<SnipeStatus, string> = {
@@ -94,6 +95,7 @@ const STATUS_LABEL: Record<SnipeStatus, string> = {
   EXECUTED: 'Paid',
   FAILED: 'Failed',
   CANCELLED: 'Cancelled',
+  ALERTED: 'Alerted',
 };
 
 export function StatusBadge({ status }: { status: SnipeStatus }) {

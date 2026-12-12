@@ -61,7 +61,9 @@ export function useSnipes(
         if (!before || before === stateKey(s) || s.id === inFlight.current) continue;
         const [wasStatus, wasPayout] = before.split(':');
 
-        if (s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS') {
+        if (s.status === 'ALERTED') {
+          toast({ tone: 'ok', title: `Rate alert: ${s.pair} hit ${formatRate(s.pair, s.executedRate)}`, body: `At or above your ${formatRate(s.pair, s.targetRate)} target.` });
+        } else if (s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS') {
           toast({
             tone: 'ok',
             title:
@@ -177,7 +179,9 @@ export function useSnipes(
     async (draft: SnipeDraft) => {
       const snipe = await createSnipe(owner, draft);
       upsert(snipe);
-      if (snipe.status === 'AWAITING_DEPOSIT') {
+      if (snipe.kind === 'alert') {
+        toast({ tone: 'ok', title: 'Alert set', body: `We'll tell you when ${snipe.pair} reaches ${formatRate(snipe.pair, snipe.targetRate)}.` });
+      } else if (snipe.status === 'AWAITING_DEPOSIT') {
         // not awaited: the form moves on to the list, where the row shows the deposit going through
         void fund(snipe.id);
       } else {
@@ -200,6 +204,9 @@ export function useSnipes(
       try {
         const updated = await simulateSnipe(id);
         upsert(updated);
+        if (updated.status === 'ALERTED') {
+          toast({ tone: 'ok', title: `Rate alert: ${updated.pair} hit ${formatRate(updated.pair, updated.executedRate)}`, body: 'This is what you get when the real rate gets there.' });
+        }
         return updated;
       } finally {
         inFlight.current = null;
@@ -207,7 +214,7 @@ export function useSnipes(
         refresh();
       }
     },
-    [refresh],
+    [refresh, toast],
   );
 
   const cancel = useCallback(

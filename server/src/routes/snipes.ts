@@ -43,6 +43,13 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   const pair = body.pair as Pair;
   if (!PAIRS.includes(pair)) return `pair must be one of ${PAIRS.join(', ')}`;
 
+  if (body.kind === 'alert') {
+    if (owner === 'guest') return 'Sign in to set rate alerts, so they have somewhere to go';
+    const target = Number(body.targetRate);
+    if (!Number.isFinite(target) || target <= 0) return 'targetRate must be a positive number';
+    return { kind: 'alert', owner, pair, amount: 0, targetRate: target, recipient: { kind: 'stellar', address: owner } };
+  }
+
   const amount = Number(body.amount);
   if (!Number.isFinite(amount) || amount <= 0) return 'amount must be a positive number';
   if (amount > MAX_AMOUNT) return `amount can't exceed ${MAX_AMOUNT} USDC`;
@@ -70,6 +77,7 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   }
 
   return {
+    kind: 'send',
     owner,
     pair,
     amount: Math.round(amount * 100) / 100,
@@ -105,7 +113,7 @@ snipesRouter.post('/', async (req, res, next) => {
     const now = await getRate(parsed.pair).catch(() => null);
     // a signed-in user funds the snipe from their own wallet before it goes live;
     // guest snipes stay an unfunded demo so the flow can be tried without an account
-    const funded = parsed.owner !== 'guest';
+    const funded = parsed.owner !== 'guest' && parsed.kind !== 'alert';
     const snipe = await insertSnipe({
       ...parsed,
       id,
@@ -136,6 +144,7 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     const body = (req.body ?? {}) as Body;
     const has = (k: string) => Object.prototype.hasOwnProperty.call(body, k);
     const parsed = parseSnipe({
+      kind: snipe.kind,
       owner: snipe.owner,
       pair: snipe.pair,
       amount: snipe.amount,

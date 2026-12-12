@@ -1,6 +1,6 @@
 export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
 
-export type SnipeStatus = 'AWAITING_DEPOSIT' | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED';
+export type SnipeStatus = 'AWAITING_DEPOSIT' | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED' | 'ALERTED';
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
@@ -45,6 +45,8 @@ export interface Snipe {
   sendBy?: string;
   floorRate?: number;
   editedAt?: string;
+  // 'alert' only notifies the owner; nothing is deposited or sent
+  kind?: 'send' | 'alert';
   createdRate?: number;
   triggeredBy?: 'oracle' | 'demo';
   triggerReason?: 'target' | 'deadline' | 'stop-loss';
@@ -58,7 +60,7 @@ export interface Snipe {
   error?: string;
 }
 
-export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient' | 'sendBy' | 'floorRate'>;
+export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient' | 'sendBy' | 'floorRate' | 'kind'>;
 
 export type RateSource = 'reflector' | 'cache' | 'fallback';
 

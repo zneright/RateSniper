@@ -28,6 +28,10 @@ export async function executeSnipe(id: string, trigger: Trigger): Promise<Snipe>
   }
 
   console.log(`[exec] ${claimed.id} ${claimed.pair} ${trigger.reason} at ${trigger.rate} (${trigger.by})`);
+  // an alert has nothing to send: telling the owner is the whole job
+  if (claimed.kind === 'alert') {
+    return (await updateSnipe(claimed.id, { status: 'ALERTED', executedAt: new Date().toISOString() }))!;
+  }
   return pay(claimed);
 }
 

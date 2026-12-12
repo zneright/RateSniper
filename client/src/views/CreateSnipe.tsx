@@ -88,6 +88,8 @@ export function CreateSnipe({
     floor: '',
   }));
   const [submitted, setSubmitted] = useState(false);
+  // 'alert' only messages you when the rate gets there: no amount, recipient or deposit
+  const [mode, setMode] = useState<'send' | 'alert'>('send');
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -96,7 +98,10 @@ export function CreateSnipe({
   const [range, setRange] = useState<HistoryRange>('24h');
   const history = useRateHistory(form.pair, range);
   const reach = useMemo(() => reachOf(history.points, Number(form.target)), [history.points, form.target]);
-  const errors = useMemo(() => validate(form), [form]);
+  const errors = useMemo(() => {
+    const all = validate(form);
+    return mode === 'alert' ? (all.target ? { target: all.target } : {}) : all;
+  }, [form, mode]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -116,6 +121,19 @@ export function CreateSnipe({
     e.preventDefault();
     setSubmitted(true);
     if (Object.keys(errors).length) return;
+
+    if (mode === 'alert') {
+      setSaving(true);
+      setSubmitError(null);
+      try {
+        await onCreate({ kind: 'alert', pair: form.pair, targetRate: target, amount: 0, recipient: { kind: 'stellar', address: '' } });
+      } catch (err) {
+        setSubmitError(err instanceof Error ? err.message : 'Could not set the alert');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
 
     const recipient: Recipient =
       form.kind === 'stellar'
@@ -147,13 +165,26 @@ export function CreateSnipe({
 
   return (
     <div className="space-y-6">
-      <PageTitle title="New snipe" />
+      <PageTitle
+        title={mode === 'alert' ? 'New rate alert' : 'New snipe'}
+        action={
+          <Segmented<'send' | 'alert'>
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'send', label: 'Send money' },
+              { value: 'alert', label: 'Just alert me' },
+            ]}
+          />
+        }
+      />
     <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <Card>
 
         <div className="space-y-6 px-5 py-5">
           {/* the send / receive ticket */}
           <div className="rounded-2xl border border-line-strong bg-raised/60 p-1.5">
+            {mode === 'send' && (
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
               <label htmlFor="amount" className="text-[13px] font-medium text-muted">
                 You send
@@ -184,6 +215,7 @@ export function CreateSnipe({
                 </p>
               )}
             </div>
+            )}
 
             <div className="px-4 py-3.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -191,7 +223,7 @@ export function CreateSnipe({
                   <Icon name="swap" className="size-3.5" />
                 </span>
                 <label htmlFor="target" className="text-[13px] text-muted">
-                  Send when {form.pair} reaches
+                  {mode === 'alert' ? 'Alert me when' : 'Send when'} {form.pair} reaches
                 </label>
                 <div className="relative w-36">
                   <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[13px] text-faint">
@@ -242,14 +274,19 @@ export function CreateSnipe({
 
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
               <label htmlFor="pair" className="text-[13px] font-medium text-muted">
-                {form.kind === 'bank' && info.base === 'USD' ? 'They receive at least' : 'Pair'}
+                {mode === 'alert' ? 'Rate now' : form.kind === 'bank' && info.base === 'USD' ? 'They receive at least' : 'Pair'}
               </label>
               <div className="mt-1 flex items-center gap-3">
                 <p className="num min-w-0 flex-1 truncate text-[30px] font-semibold tracking-tight">
-                  {localPayout !== undefined ? (
+                  {mode === 'send' && localPayout !== undefined ? (
                     <>
                       <span className="text-faint">{info.prefix}</span>
                       {formatAmount(localPayout)}
+                    </>
+                  ) : mode === 'alert' && current !== undefined ? (
+                    <>
+                      <span className="text-faint">{info.prefix}</span>
+                      {formatRate(form.pair, current)}
                     </>
                   ) : (
                     <span className="text-line-strong">—</span>
@@ -277,6 +314,7 @@ export function CreateSnipe({
             </div>
           </div>
 
+          {mode === 'send' && (
           <div className="grid gap-5 sm:grid-cols-2">
             <Field
               label="Send by (optional)"
@@ -336,6 +374,7 @@ export function CreateSnipe({
               )}
             </Field>
           </div>
+          )}
 
           <div className="rounded-xl border border-line px-3 pt-3 pb-2">
             <div className="mb-1 flex items-center justify-between gap-3">
@@ -366,6 +405,7 @@ export function CreateSnipe({
             />
           </div>
 
+          {mode === 'send' && (
           <div className="space-y-4 border-t border-line pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-[15px] font-semibold tracking-tight">Recipient</h3>
@@ -425,6 +465,7 @@ export function CreateSnipe({
               </div>
             )}
           </div>
+          )}
         </div>
       </Card>
 
@@ -435,50 +476,62 @@ export function CreateSnipe({
             <Row label="Trigger">
               {form.pair} ≥ {target > 0 ? formatRate(form.pair, target) : '—'}
             </Row>
-            <Row label="You send">{amount > 0 ? `${formatAmount(amount)} USDC` : '—'}</Row>
-            {form.kind === 'bank' && localPayout !== undefined && (
+            {mode === 'alert' && (
+              <Row label="Sends">
+                <span className="font-normal text-muted">Nothing, just a message</span>
+              </Row>
+            )}
+            {mode === 'send' && <Row label="You send">{amount > 0 ? `${formatAmount(amount)} USDC` : '—'}</Row>}
+            {mode === 'send' && form.kind === 'bank' && localPayout !== undefined && (
               <Row label="They get ≈">
                 {info.prefix}
                 {formatAmount(localPayout)}
               </Row>
             )}
-            {signedIn ? (
+            {mode === 'alert' ? null : signedIn ? (
               <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>
             ) : (
               <Row label="Deposit">
                 <span className="font-normal text-muted">None, demo snipe</span>
               </Row>
             )}
-            {form.sendBy && !errors.sendBy && (
+            {mode === 'send' && form.sendBy && !errors.sendBy && (
               <Row label="Or send by">{new Date(form.sendBy).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Row>
             )}
-            {floor > 0 && !errors.floor && (
+            {mode === 'send' && floor > 0 && !errors.floor && (
               <Row label="Stop-loss">
                 ≤ {formatRate(form.pair, floor)}
               </Row>
             )}
             <Row label="Checked">Every minute</Row>
           </dl>
-          {floor > 0 && current !== undefined && floor >= current && (
+          {mode === 'send' && floor > 0 && current !== undefined && floor >= current && (
             <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
               Stop-loss is at or above the current rate, so this will send on the next check.
             </p>
           )}
           {gap !== undefined && gap <= 0 && (
             <p className="mx-5 mb-4 rounded-lg border border-warn/25 bg-warn/[0.07] px-3 py-2 text-xs text-warn">
-              Target is at or below the current rate, so this will fire on the next check.
+              {mode === 'alert'
+                ? 'The rate is already at this target, so the alert goes off on the next check.'
+                : 'Target is at or below the current rate, so this will fire on the next check.'}
             </p>
           )}
           <div className="border-t border-line px-5 py-4">
-            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign}>
-              {signedIn ? 'Create and deposit' : 'Create demo snipe'}
+            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign || (mode === 'alert' && !signedIn)}>
+              {mode === 'alert' ? 'Set alert' : signedIn ? 'Create and deposit' : 'Create demo snipe'}
             </Button>
+            {mode === 'alert' && !signedIn && (
+              <p className="mt-3 text-xs text-warn">Sign in first. Alerts belong to your wallet so they can reach your Telegram.</p>
+            )}
             {cantSign && (
               <p className="mt-3 text-xs text-warn">This browser can't sign for your wallet yet. See the note on the Home page.</p>
             )}
             {submitError && <p className="mt-3 text-xs text-negative">{submitError}</p>}
             <p className="mt-3 text-xs leading-relaxed text-faint">
-              {signedIn
+              {mode === 'alert'
+                ? 'Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.'
+                : signedIn
                 ? 'Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.'
                 : 'Runs on our server, so it still fires if you close this tab. One payout per snipe.'}
             </p>

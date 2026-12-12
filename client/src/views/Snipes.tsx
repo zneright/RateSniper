@@ -63,9 +63,9 @@ export function Snipes({
 
   const sorted = useMemo(() => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [snipes]);
   const rows = sorted.filter((s) =>
-    filter === 'all' ? true : filter === 'watching' ? s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED',
+    filter === 'all' ? true : filter === 'watching' ? s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED' || s.status === 'ALERTED',
   );
-  const nextUp = sorted.find((s) => s.status === 'WATCHING');
+  const nextUp = sorted.find((s) => s.status === 'WATCHING' && s.kind !== 'alert');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
   // a week of history per pair, for the "reached N times" line on watching snipes
   const php = useRateHistory('USD/PHP', '7d');
@@ -79,6 +79,7 @@ export function Snipes({
     const started = performance.now();
     try {
       const snipe = await onSimulate(id);
+      if (snipe.status === 'ALERTED') return;
       const seconds = (performance.now() - started) / 1000;
       setDemo(
         snipe.status === 'EXECUTED'
@@ -202,6 +203,15 @@ export function Snipes({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                       <div className="min-w-0">
+                        {s.kind === 'alert' ? (
+                          <>
+                            <p className="flex items-center gap-2 text-[17px] font-semibold tracking-tight">
+                              <Icon name="bell" className="size-4 text-accent" /> Rate alert
+                            </p>
+                            <p className="mt-0.5 text-[13px] text-muted">Message only, nothing is sent</p>
+                          </>
+                        ) : (
+                          <>
                         <p className="num text-[17px] font-semibold tracking-tight">
                           {formatAmount(s.amount)} <span className="text-[14px] font-medium text-muted">USDC</span>
                         </p>
@@ -211,6 +221,8 @@ export function Snipes({
                             {describeRecipient(s.recipient)}
                           </span>
                         </p>
+                          </>
+                        )}
                       </div>
                       <StatusBadge status={s.status} />
                     </div>
@@ -227,7 +239,7 @@ export function Snipes({
 
                     {s.status === 'WATCHING' && <Progress snipe={s} rate={rates[s.pair]?.value} week={week[s.pair]} />}
 
-                    <Timeline snipe={s} />
+                    {s.kind !== 'alert' && <Timeline snipe={s} />}
 
                     <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                       <div className="min-w-0 text-[13px] text-muted">
@@ -376,6 +388,7 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
     );
   }
   if (s.status === 'WATCHING') {
+    if (s.kind === 'alert') return <span className="text-xs text-faint">Watching every minute</span>;
     return d?.txHash ? (
       <span className="text-xs">
         <TxLink href={d.explorerUrl}>Funded {xlm(d.amount)}</TxLink>
@@ -384,7 +397,15 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
       <span className="text-xs text-faint">Demo, unfunded</span>
     );
   }
-  if (s.status === 'EXECUTING') return <span>Paying out…</span>;
+  if (s.status === 'EXECUTING') return <span>{s.kind === 'alert' ? 'Sending alert…' : 'Paying out…'}</span>;
+  if (s.status === 'ALERTED') {
+    return (
+      <span className="text-xs">
+        Went off at <span className="num font-medium text-fg">{formatRate(s.pair, s.executedRate)}</span>
+        {s.executedAt && <> · {timeAgo(s.executedAt)}</>}
+      </span>
+    );
+  }
   if (s.status === 'CANCELLED') {
     const r = s.refund;
     return (
