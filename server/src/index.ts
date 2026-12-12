@@ -14,11 +14,23 @@ import { getRates } from './services/reflector.js';
 import { startTelegram } from './services/telegram.js';
 import { ensureTreasury } from './services/treasury.js';
 import { startWorker } from './worker.js';
+import { bodyErrors, rateLimit, securityHeaders, writeLimit } from './security.js';
 
 const app = express();
+// Render sits behind one proxy; this makes req.ip the caller, not the proxy
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
+app.use(securityHeaders);
 app.use(cors({ origin: config.clientOrigin }));
 app.use(express.json({ limit: '32kb' }));
+app.use(bodyErrors);
+
+// per-IP limits on anything that writes, signs or pays
+app.use('/api', writeLimit(rateLimit('write', 60, 10 * 60_000)));
+app.use('/api/auth', rateLimit('sign-in', 30, 10 * 60_000));
+app.use('/api/telegram', writeLimit(rateLimit('Telegram', 15, 10 * 60_000)));
+app.use(/^\/api\/snipes\/[^/]+\/(simulate|next-month)$/, rateLimit('demo payout', 12, 10 * 60_000));
 
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);

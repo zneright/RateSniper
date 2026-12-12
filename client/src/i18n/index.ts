@@ -44,7 +44,8 @@ export function setLang(lang: Lang) {
 
 // t('Sent {amount}', { amount }) — works outside components too
 export function t(text: string, vars?: Record<string, string | number>): string {
-  const out = current === 'en' ? text : (DICT[current][text] ?? text);
+  // 'Deposit|noun': the part after | only tells translations apart, it's never shown
+  const out = (current === 'en' ? undefined : DICT[current][text]) ?? text.split('|')[0];
   return vars ? out.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : out;
 }
 

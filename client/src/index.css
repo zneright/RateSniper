@@ -204,3 +204,33 @@
     animation: none;
   }
 }
+
+/* landing */
+.hero-backdrop {
+  background:
+    radial-gradient(60% 50% at 85% 20%, color-mix(in oklab, var(--color-cyan) 14%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 10% 0%, color-mix(in oklab, var(--color-royal) 12%, transparent), transparent 70%);
+}
+.hero-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in oklab, var(--color-fg) 9%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, black, transparent 85%);
+}
+.closing-glow {
+  background:
+    radial-gradient(45% 80% at 100% 0%, color-mix(in oklab, var(--color-cyan) 35%, transparent), transparent 70%),
+    radial-gradient(40% 70% at 0% 100%, color-mix(in oklab, var(--color-royal) 45%, transparent), transparent 70%);
+}
+.paid-toast {
+  animation: paid-in 600ms 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes paid-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paid-toast { animation: none; }
+}

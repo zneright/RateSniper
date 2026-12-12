@@ -11,6 +11,9 @@ import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/
 import type { HistoryRange, Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
 
 const MAX_AMOUNT = 10_000;
+// unfunded demo snipes pay out of a shared wallet, so the server keeps them small
+const GUEST_MAX_AMOUNT = 25;
+const GUEST_PLAN_MAX_TOTAL = 50;
 
 type RecipientKind = Recipient['kind'];
 
@@ -106,8 +109,13 @@ export function CreateSnipe({
     if (mode === 'alert') return all.target ? { target: all.target } : {};
     // a plan's deadline comes from its watch window
     if (mode === 'plan') delete all.sendBy;
+    const amt = Number(form.amount);
+    if (!signedIn && !all.amount && amt > 0) {
+      if (mode === 'plan' && amt * months > GUEST_PLAN_MAX_TOTAL) all.amount = t('Demo plans are capped at {n} USDC in total. Sign in to plan more.', { n: GUEST_PLAN_MAX_TOTAL });
+      else if (amt > GUEST_MAX_AMOUNT) all.amount = t('Demo snipes are capped at {n} USDC. Sign in to send more from your own wallet.', { n: GUEST_MAX_AMOUNT });
+    }
     return all;
-  }, [form, mode]);
+  }, [form, mode, signedIn, months]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -220,7 +228,7 @@ export function CreateSnipe({
                 <p className="mt-1 text-xs text-negative">{t(show('amount')!)}</p>
               ) : (
                 <p className="mt-1 text-xs text-faint">
-                  {signedIn ? t('You deposit the XLM equivalent from your wallet.') : t('Sign in to fund it from your own wallet.')}
+                  {signedIn ? t('You deposit the XLM equivalent from your wallet.') : t('Demo snipes go up to {n} USDC. Sign in to fund bigger ones from your own wallet.', { n: GUEST_MAX_AMOUNT })}
                 </p>
               )}
             </div>
@@ -533,7 +541,7 @@ export function CreateSnipe({
             {mode === 'alert' ? null : signedIn ? (
               <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>
             ) : (
-              <Row label="Deposit">
+              <Row label="Deposit|noun">
                 <span className="font-normal text-muted">{t('None, demo snipe')}</span>
               </Row>
             )}

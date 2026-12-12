@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Icon, type IconName } from '../components/Icon';
 import { Logo, LogoMark } from '../components/Logo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -58,7 +59,8 @@ export default function Landing({ onOpenApp, onTryDemo }: { onOpenApp: () => voi
       <Nav onOpenApp={onOpenApp} />
       <Hero php={php} live={live} points={points} onOpenApp={onOpenApp} onSnipe={onTryDemo} />
       <Market rates={rates} points={points} php={php} />
-      <HowItWorks />
+      <HowItWorks php={php} />
+      <Features />
       <Safety />
       <Closing onOpenApp={onOpenApp} onTryDemo={onTryDemo} />
       <Footer />
@@ -102,7 +104,7 @@ function scrollTo(e: React.MouseEvent<HTMLAnchorElement>) {
 function Nav({ onOpenApp }: { onOpenApp: () => void }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
-      <Container className="flex h-16 items-center gap-8">
+      <Container className="flex h-16 items-center gap-4 sm:gap-8">
         <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label="RateSniper">
           <Logo size="lg" />
         </a>
@@ -118,9 +120,11 @@ function Nav({ onOpenApp }: { onOpenApp: () => void }) {
           </a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <LanguageSwitcher className="hidden sm:inline-flex" />
+          <div className="hidden sm:block">
+            <LanguageSwitcher />
+          </div>
           <ThemeToggle />
-          <button onClick={onOpenApp} className="h-10 rounded-full bg-accent px-5 text-[14px] font-semibold text-white hover:brightness-110 press">
+          <button onClick={onOpenApp} className="h-10 shrink-0 rounded-full bg-accent px-4 text-[14px] font-semibold whitespace-nowrap text-white hover:brightness-110 press sm:px-5">
             {t('Open app')}
           </button>
         </div>
@@ -143,7 +147,8 @@ function Hero({
   onSnipe: () => void;
 }) {
   return (
-    <section>
+    <section className="relative overflow-hidden">
+      <div aria-hidden className="hero-backdrop pointer-events-none absolute inset-0 -z-10" />
       <Container className="grid items-center gap-12 pt-14 pb-20 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-20 lg:pb-28">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2 text-[14px] text-muted">
@@ -170,10 +175,23 @@ function Hero({
             </a>
           </div>
           <p className="mt-8 text-[13px] text-faint">{t('Stellar testnet · no seed phrase · cancel any time for a full refund')}</p>
-          <LanguageSwitcher className="mt-3 -ml-2 sm:hidden" />
+          <div className="mt-10 border-t border-line pt-5">
+            <p className="text-[12px] text-faint">{t('Runs on')}</p>
+            <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[15px] font-semibold tracking-tight text-muted">
+              {['Stellar', 'Reflector', 'Fystack', 'Cavos'].map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="mt-3 -ml-2 sm:hidden">
+            <LanguageSwitcher />
+          </div>
         </div>
 
-        <Converter php={php} points={points} onSnipe={onSnipe} />
+        <div className="relative">
+          <Converter php={php} points={points} onSnipe={onSnipe} />
+          <PaidToast php={php} />
+        </div>
       </Container>
     </section>
   );
@@ -197,7 +215,7 @@ function Converter({ php, points, onSnipe }: { php?: number; points: PricePoint[
   };
 
   return (
-    <div className="rounded-3xl border border-line bg-surface p-6 sm:p-7">
+    <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_24px_60px_-30px_rgba(12,35,64,0.35)] sm:p-7">
       <label htmlFor="lp-amount" className="text-[13px] text-muted">
         {t('You send')}
       </label>
@@ -354,41 +372,103 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const STEPS = [
-  {
-    title: 'Set your target',
-    body: 'Choose the pair, the amount and the rate you want. Send it to a Stellar address, or to GCash, Maya or a bank account.',
-  },
-  {
-    title: 'We watch it, day and night',
-    body: 'A worker reads the Reflector oracle every minute. It only acts on a fresh price, never a cached one.',
-  },
-  {
-    title: 'It sends itself',
-    body: 'When the rate gets there, the payout goes out through a Fystack wallet and settles on Stellar in a few seconds. You get a receipt, and a Telegram message if you want one.',
-  },
-];
-
-function HowItWorks() {
+function HowItWorks({ php }: { php?: number }) {
+  const target = php ? php * 1.004 : undefined;
   return (
     <section id="how" className="scroll-mt-16">
-      <Container className="grid gap-10 py-24 lg:grid-cols-[300px_1fr] lg:gap-16" reveal>
-        <h2 className="text-[34px] leading-tight font-bold tracking-tight">{t('How it works')}</h2>
-        <ol>
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="grid gap-2 border-t border-line py-7 last:border-b sm:grid-cols-[64px_1fr]">
-              <span className="num text-[15px] font-semibold text-accent">0{i + 1}</span>
-              <div>
-                <h3 className="text-[19px] font-bold tracking-tight">{t(s.title)}</h3>
-                <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">{t(s.body)}</p>
+      <Container className="py-24" reveal>
+        <div className="max-w-2xl">
+          <h2 className="text-[34px] leading-tight font-bold tracking-tight sm:text-[40px]">{t('How it works')}</h2>
+          <p className="mt-3 text-[16px] leading-relaxed text-muted">{t('Three steps, and only the first one is yours.')}</p>
+        </div>
+        <ol className="mt-12 grid gap-5 lg:grid-cols-3">
+          <Step n={1} title={t('Set your target')} body={t('Choose the pair, the amount and the rate you want. Send it to a Stellar address, or to GCash, Maya or a bank account.')}>
+            <div className="rounded-xl border border-line bg-bg p-4">
+              <p className="text-[11px] text-faint">{t('You send')}</p>
+              <p className="num text-[22px] font-bold tracking-tight">500 <span className="text-[13px] text-muted">USDC</span></p>
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-surface px-3 py-2">
+                <span className="text-[12px] text-muted">USD/PHP ≥</span>
+                <span className="num text-[14px] font-semibold text-accent">{target ? formatRate('USD/PHP', target) : '—'}</span>
               </div>
-            </li>
-          ))}
+              <p className="mt-3 text-[12px] text-muted">{t('to {name}', { name: 'Maria · GCash' })}</p>
+            </div>
+          </Step>
+          <Step n={2} title={t('We watch it, day and night')} body={t('A worker reads the Reflector oracle every minute. It only acts on a fresh price, never a cached one.')}>
+            <ul className="num space-y-1.5 rounded-xl border border-line bg-bg p-4 text-[12px]">
+              {[0.9962, 0.9971, 0.9984, 0.9993, 1.0006].map((k, i, all) => {
+                const hit = i === all.length - 1;
+                return (
+                  <li key={k} className="flex items-center gap-2">
+                    <span className={`size-1.5 rounded-full ${hit ? 'bg-positive' : 'bg-line-strong'}`} />
+                    <span className="text-faint">{`14:0${i + 1}`}</span>
+                    <span className={hit ? 'font-semibold text-positive' : 'text-muted'}>{target ? formatRate('USD/PHP', target * k) : '—'}</span>
+                    {hit && <span className="ml-auto text-positive">{t('Target hit')}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </Step>
+          <Step n={3} title={t('It sends itself')} body={t('When the rate gets there, the payout goes out through a Fystack wallet and settles on Stellar in a few seconds. You get a receipt, and a Telegram message if you want one.')}>
+            <div className="rounded-xl border border-line bg-bg p-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-positive/12 px-2 py-0.5 text-[11px] font-semibold text-positive">
+                <Icon name="check" className="size-3" /> {t('Paid')}
+              </span>
+              <p className="num mt-2 text-[22px] font-bold tracking-tight">{target ? `₱${formatAmount(500 * target)}` : '—'}</p>
+              <p className="mt-1 text-[12px] text-muted">{t('Settled on Stellar in 4 seconds')}</p>
+              <p className="num mt-3 truncate font-mono text-[11px] text-faint">tx 8a6f3111e0c4…</p>
+            </div>
+          </Step>
         </ol>
       </Container>
     </section>
   );
 }
+
+function Step({ n, title, body, children }: { n: number; title: string; body: string; children: ReactNode }) {
+  return (
+    <li className="flex flex-col rounded-2xl border border-line bg-surface p-5">
+      <div className="flex-1">{children}</div>
+      <p className="num mt-6 text-[13px] font-semibold text-accent">0{n}</p>
+      <h3 className="mt-1 text-[19px] font-bold tracking-tight">{title}</h3>
+      <p className="mt-2 text-[14px] leading-relaxed text-muted">{body}</p>
+    </li>
+  );
+}
+
+const FEATURES: [IconName, string, string][] = [
+  ['calendar', 'Monthly plans', 'Fund a few months at once. Each month waits for a good rate, then sends on its own.'],
+  ['bell', 'Rate alerts', 'Just want to know? Get a message when the rate hits, with no deposit at all.'],
+  ['bolt', 'Telegram alerts', 'Payouts, refunds and alerts land on your phone the moment they happen.'],
+  ['link', 'Receipts to share', 'Every payout gets a public receipt page, with the recipient details hidden.'],
+  ['refresh', 'Change your mind', 'Edit the target, deadline or recipient while a snipe waits, or cancel for a refund.'],
+  ['swap', 'Four languages', 'English, Español, Filipino and Türkçe, right down to the Telegram messages.'],
+];
+
+function Features() {
+  return (
+    <section className="border-t border-line">
+      <Container className="py-24" reveal>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="max-w-xl text-[34px] leading-tight font-bold tracking-tight sm:text-[40px]">{t('Built for people who send every month')}</h2>
+          <p className="max-w-sm text-[15px] leading-relaxed text-muted">{t('Everything here works today on Stellar testnet. Try any of it without signing in.')}</p>
+        </div>
+        <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(([icon, title, body]) => (
+            <div key={title} className="bg-surface p-6 transition-colors hover:bg-raised/60">
+              <span className="grid size-10 place-items-center rounded-xl bg-accent/10 text-accent">
+                <Icon name={icon} className="size-5" />
+              </span>
+              <h3 className="mt-5 text-[17px] font-bold tracking-tight">{t(title)}</h3>
+              <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{t(body)}</p>
+            </div>
+          ))}
+        </div>
+      </Container>
+    </section>
+  );
+}
+
+const SAFETY_ICONS: IconName[] = ['clock', 'shield', 'refresh', 'check', 'bolt', 'link'];
 
 const SAFETY = [
   ['A deadline', 'Add a send-by time. If the target never comes, it still goes out at the market rate.'],
@@ -409,9 +489,12 @@ function Safety() {
         </div>
         <div>
           <dl className="grid gap-x-12 sm:grid-cols-2">
-            {SAFETY.map(([title, body]) => (
+            {SAFETY.map(([title, body], i) => (
               <div key={title} className="border-t border-line py-6">
-                <dt className="text-[16px] font-bold tracking-tight">{t(title)}</dt>
+                <dt className="flex items-center gap-2.5 text-[16px] font-bold tracking-tight">
+                  <Icon name={SAFETY_ICONS[i]} className="size-4 text-accent" />
+                  {t(title)}
+                </dt>
                 <dd className="mt-1.5 text-[14px] leading-relaxed text-muted">{t(body)}</dd>
               </div>
             ))}
@@ -432,16 +515,24 @@ function Safety() {
 
 function Closing({ onOpenApp, onTryDemo }: { onOpenApp: () => void; onTryDemo: () => void }) {
   return (
-    <section className="border-t border-line">
-      <Container className="flex flex-col gap-8 py-20 md:flex-row md:items-center md:justify-between" reveal>
-        <h2 className="max-w-xl text-[36px] leading-tight font-bold tracking-tight sm:text-[44px]">{t('Pick a rate. Then stop watching it.')}</h2>
-        <div className="flex flex-wrap gap-3">
-          <button onClick={onOpenApp} className="h-12 rounded-full bg-accent px-7 text-[15px] font-semibold text-white hover:brightness-110 press">
-            {t('Open the app')}
-          </button>
-          <button onClick={onTryDemo} className="h-12 rounded-full border border-line-strong px-7 text-[15px] font-semibold hover:bg-surface press">
-            {t('Try a demo snipe')}
-          </button>
+    <section>
+      <Container className="py-20" reveal>
+        <div className="relative overflow-hidden rounded-3xl bg-navy px-7 py-12 text-white sm:px-12 sm:py-14">
+          <div aria-hidden className="closing-glow pointer-events-none absolute inset-0" />
+          <div className="relative flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
+            <div className="max-w-xl">
+              <h2 className="text-[34px] leading-tight font-bold tracking-tight sm:text-[42px]">{t('Pick a rate. Then stop watching it.')}</h2>
+              <p className="mt-3 text-[15px] leading-relaxed text-white/70">{t('Set one up in under a minute. Cancel any time for a full refund.')}</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <button onClick={onOpenApp} className="h-12 rounded-full bg-white px-7 text-[15px] font-semibold text-navy hover:bg-white/90 press">
+                {t('Open the app')}
+              </button>
+              <button onClick={onTryDemo} className="h-12 rounded-full border border-white/30 px-7 text-[15px] font-semibold text-white hover:bg-white/10 press">
+                {t('Try a demo snipe')}
+              </button>
+            </div>
+          </div>
         </div>
       </Container>
     </section>
@@ -460,5 +551,19 @@ function Footer() {
         </a>
       </Container>
     </footer>
+  );
+}
+
+function PaidToast({ php }: { php?: number }) {
+  return (
+    <div aria-hidden className="paid-toast absolute -bottom-6 -left-6 hidden w-64 items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-[0_18px_40px_-20px_rgba(12,35,64,0.45)] xl:flex">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-positive/12 text-positive">
+        <Icon name="check" className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[13px] font-semibold">{t('Target hit, payout sent')}</p>
+        <p className="num truncate text-[12px] text-muted">{php ? `₱${formatAmount(200 * php * 1.004)} · ${t('to {name}', { name: 'Maria' })}` : t('to {name}', { name: 'Maria' })}</p>
+      </div>
+    </div>
   );
 }

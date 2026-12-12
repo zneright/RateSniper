@@ -72,7 +72,7 @@ export function CardHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-line px-5 py-4">
       <div>
         <h2 className="text-[15px] font-semibold tracking-tight">{t(title)}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{tr(description)}</p>}
@@ -187,7 +187,7 @@ export function Segmented<T extends string>({
           type="button"
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 rounded-full px-3.5 text-[13px] font-medium transition-colors',
+            'h-8 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors sm:px-3.5',
             o.value === value ? 'bg-surface text-fg shadow-[0_1px_3px_rgba(12,35,64,0.12)]' : 'text-muted hover:text-fg',
           )}
         >

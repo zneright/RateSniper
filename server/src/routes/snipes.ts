@@ -14,6 +14,21 @@ export const snipesRouter = Router();
 const MAX_AMOUNT = 10_000;
 const MAX_SEND_BY_DAYS = 90;
 
+// Guest snipes are unfunded, so their payouts come out of the shared demo wallet.
+// Keep them small and few, so one visitor can't drain it for everyone else.
+const GUEST_MAX_AMOUNT = 25;
+const GUEST_PLAN_MAX_TOTAL = 50;
+const GUEST_MAX_LIVE = 40;
+const GUEST_PAYOUTS_PER_HOUR = 60;
+const guestPayouts: number[] = [];
+function takeGuestPayout() {
+  const cutoff = Date.now() - 3_600_000;
+  while (guestPayouts.length && guestPayouts[0] < cutoff) guestPayouts.shift();
+  if (guestPayouts.length >= GUEST_PAYOUTS_PER_HOUR) return false;
+  guestPayouts.push(Date.now());
+  return true;
+}
+
 type Body = Record<string, unknown>;
 
 const str = (v: unknown, max = 120) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -54,6 +69,7 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   const amount = Number(body.amount);
   if (!Number.isFinite(amount) || amount <= 0) return 'amount must be a positive number';
   if (amount > MAX_AMOUNT) return `amount can't exceed ${MAX_AMOUNT} USDC`;
+  if (owner === 'guest' && amount > GUEST_MAX_AMOUNT) return `Demo snipes are capped at ${GUEST_MAX_AMOUNT} USDC. Sign in to send more from your own wallet.`;
 
   const targetRate = Number(body.targetRate);
   if (!Number.isFinite(targetRate) || targetRate <= 0) return 'targetRate must be a positive number';
@@ -69,6 +85,7 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
     if (!Number.isInteger(months) || months < 2 || months > 12) return 'months must be between 2 and 12';
     if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 28) return 'windowDays must be between 1 and 28';
     if (amount * months > MAX_AMOUNT) return `a plan can't hold more than ${MAX_AMOUNT} USDC in total`;
+    if (owner === 'guest' && amount * months > GUEST_PLAN_MAX_TOTAL) return `Demo plans are capped at ${GUEST_PLAN_MAX_TOTAL} USDC in total. Sign in to plan more.`;
     plan = { months, windowDays };
   }
 
@@ -122,6 +139,10 @@ snipesRouter.post('/', async (req, res, next) => {
       return;
     }
     if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    if (parsed.owner === 'guest') {
+      const live = (await listSnipes()).filter((s) => s.owner === 'guest' && s.status === 'WATCHING').length;
+      if (live >= GUEST_MAX_LIVE) return void res.status(429).json({ error: 'The demo is busy right now. Try one of the snipes already watching, or sign in to make your own.' });
+    }
     const id = randomUUID();
     // best effort: a missing reference rate only means no savings line later
     const now = await getRate(parsed.pair).catch(() => null);
@@ -278,6 +299,9 @@ snipesRouter.post('/:id/simulate', async (req, res, next) => {
       return;
     }
     if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    if (snipe.owner === 'guest' && snipe.kind !== 'alert' && snipe.status === 'WATCHING' && !takeGuestPayout()) {
+      return void res.status(429).json({ error: 'The demo has paid out a lot this hour. Try again later, or sign in to fund your own snipe.' });
+    }
     const updated = await executeSnipe(snipe.id, { by: 'demo', reason: 'target', rate: snipe.targetRate });
     res.json(updated);
   } catch (err) {
