@@ -1,6 +1,7 @@
 import { markSigningIn } from './useHashView';
 import { useCallback, useState } from 'react';
 import { useCavos } from '@cavos/kit/react';
+import { clearSession } from '../lib/session';
 import { USDC_ISSUER } from '../lib/stellar';
 
 export const CAVOS_APP_ID = import.meta.env.VITE_CAVOS_APP_ID ?? '';
@@ -73,7 +74,12 @@ export function useWallet() {
       cavos.clearAuthError();
       cavos.openModal();
     },
-    signOut: cavos.logout,
+    // the wallet object exists only once Cavos has set it up in this tab
+    walletReady: Boolean(stellar),
+    signOut: async () => {
+      if (address) clearSession(address);
+      await cavos.logout();
+    },
     addUsdcTrustline,
     signXdr,
     trustlinePending,

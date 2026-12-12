@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTelegram, linkTelegram, testTelegram, unlinkTelegram, type TelegramStatus } from '../lib/api';
+import { useSessionReady } from '../hooks/useSession';
 import { useToast } from './Toast';
 import { Button, Card } from './ui';
 
@@ -11,15 +12,16 @@ export function TelegramAlerts({ owner }: { owner: string | null }) {
   const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState<'link' | 'test' | 'off' | null>(null);
   const waitUntil = useRef(0);
+  const ready = useSessionReady(owner);
 
   const refresh = useCallback(async () => {
-    if (!owner) return setStatus(null);
+    if (!owner || !ready) return setStatus(null);
     try {
       setStatus(await getTelegram(owner));
     } catch {
       // the offline banner already covers a down server
     }
-  }, [owner]);
+  }, [owner, ready]);
 
   useEffect(() => {
     void refresh();

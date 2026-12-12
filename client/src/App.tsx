@@ -6,9 +6,10 @@ import { useBalances } from './hooks/useBalances';
 import { useHashView, type View } from './hooks/useHashView';
 import { useHealth } from './hooks/useHealth';
 import { useRates } from './hooks/useRates';
+import { useSession } from './hooks/useSession';
 import { useSnipes } from './hooks/useSnipes';
 import { useWallet } from './hooks/useWallet';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
 import { Snipes } from './views/Snipes';
 import { Vault } from './views/Vault';
@@ -42,8 +43,23 @@ function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => 
   const { rates, status: feedStatus, oracleTime } = useRates();
   const wallet = useWallet();
   const { balances, loading: balancesLoading, error: balancesError, refresh } = useBalances(wallet.address);
+  // a signed-in wallet proves it holds its key before the server shows or changes its snipes
+  const session = useSession(wallet.address, wallet.signXdr, wallet.walletReady && !wallet.connecting && !wallet.needsDeviceApproval);
+  const gate = useMemo(
+    () => ({
+      ready: !wallet.address || session.ready,
+      message:
+        session.state === 'blocked'
+          ? "This browser can't sign for your wallet, so your snipes stay private here. Open RateSniper in the browser you first signed in with."
+          : session.state === 'error'
+            ? `Couldn't confirm this wallet is yours. ${session.error ?? ''}`.trim()
+            : null,
+      retry: session.retry,
+    }),
+    [wallet.address, session.ready, session.state, session.error, session.retry],
+  );
   // no wallet yet: snipes go under a shared guest owner so the demo still works
-  const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signXdr : undefined);
+  const snipeState = useSnipes(wallet.address ?? 'guest', wallet.address ? wallet.signXdr : undefined, gate);
   const { snipes, create, simulate, cancel, fund, pending } = snipeState;
 
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING').length;
@@ -95,6 +111,7 @@ function AppShell({ view, go }: { view: Exclude<View, 'home'>; go: (v: View) => 
             rates={rates}
             loading={snipeState.loading}
             error={snipeState.error}
+            onRetry={snipeState.retry}
             pending={pending}
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}

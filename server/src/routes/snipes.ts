@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
+import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
 import { getRate } from '../services/reflector.js';
 import { buildDepositXdr, DepositError, planDeposit, submitDeposit } from '../services/deposit.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
@@ -81,9 +82,10 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
 
 snipesRouter.get('/', async (req, res, next) => {
   try {
-    const owner = str(req.query.owner, 56);
-    const all = await listSnipes();
-    const rows = owner ? all.filter((s) => s.owner === owner) : all;
+    // only the guest demo list is public; a wallet's own list needs its session
+    const owner = str(req.query.owner, 56) || 'guest';
+    if (!(await canActFor(req, owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    const rows = (await listSnipes()).filter((s) => s.owner === owner);
     res.json(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
   } catch (err) {
     next(err);
@@ -97,6 +99,7 @@ snipesRouter.post('/', async (req, res, next) => {
       res.status(400).json({ error: parsed });
       return;
     }
+    if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     const id = randomUUID();
     // best effort: a missing reference rate only means no savings line later
     const now = await getRate(parsed.pair).catch(() => null);
@@ -130,6 +133,7 @@ snipesRouter.get('/:id/deposit', async (req, res, next) => {
       res.status(404).json({ error: 'Snipe not found' });
       return;
     }
+    if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     if (snipe.status !== 'AWAITING_DEPOSIT') {
       res.status(409).json({ error: 'This snipe is not waiting for a deposit' });
       return;
@@ -151,6 +155,7 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
       res.status(404).json({ error: 'Snipe not found' });
       return;
     }
+    if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     if (snipe.status !== 'AWAITING_DEPOSIT' || !snipe.deposit) {
       // a double submit of a deposit that already went through is fine
       if (snipe.deposit?.txHash) res.json(snipe);
@@ -186,6 +191,7 @@ snipesRouter.post('/:id/simulate', async (req, res, next) => {
       res.status(404).json({ error: 'Snipe not found' });
       return;
     }
+    if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     const updated = await executeSnipe(snipe.id, { by: 'demo', reason: 'target', rate: snipe.targetRate });
     res.json(updated);
   } catch (err) {
@@ -200,6 +206,9 @@ snipesRouter.post('/:id/simulate', async (req, res, next) => {
 // A watching snipe that was funded gets its deposit sent back.
 snipesRouter.post('/:id/cancel', async (req, res, next) => {
   try {
+    const target = await getSnipe(req.params.id);
+    if (!target) return void res.status(404).json({ error: 'Snipe not found' });
+    if (!(await canActFor(req, target.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     const cancelled = await transitionSnipe(req.params.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       status: 'CANCELLED',
       cancelledAt: new Date().toISOString(),

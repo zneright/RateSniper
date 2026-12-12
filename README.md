@@ -93,6 +93,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 
 ### Things I spent time on
 
+- **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it. Guest demo snipes stay open so the flow can be tried without an account.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
 - **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again.
 - **Never paying twice.** A snipe moves from `WATCHING` to `EXECUTING` with a compare-and-set, so the worker and the demo button can't both fire it. Fystack gets the same idempotency key on every retry. The treasury path saves the transaction hash before broadcasting, and after a crash it checks Horizon for that hash before trying again.

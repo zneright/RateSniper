@@ -1,3 +1,4 @@
+import { activeAccount, authHeader, clearSession } from './session';
 import type { HistoryRange, Pair, PricePoint, RatesSnapshot, Snipe, SnipeDraft } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
@@ -20,6 +21,7 @@ export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: nu
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
         'Content-Type': 'application/json',
+        ...authHeader(),
         ...rest.headers,
       },
     });
@@ -32,6 +34,9 @@ export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: nu
 
   const body = await res.json().catch(() => null);
   if (!res.ok) {
+    // the session lapsed or was never made: drop it so the app asks the wallet again
+    const account = activeAccount();
+    if (res.status === 401 && body?.code === 'auth' && account) clearSession(account);
     const msg = body && typeof body.error === 'string' ? body.error : `Request failed (${res.status})`;
     throw new ApiError(msg, res.status);
   }
@@ -87,3 +92,8 @@ export const linkTelegram = (owner: string) =>
 export const testTelegram = (owner: string) => api<{ ok: true }>('/api/telegram/test', { method: 'POST', body: JSON.stringify({ owner }) });
 export const unlinkTelegram = (owner: string) =>
   api<{ removed: boolean }>(`/api/telegram?owner=${encodeURIComponent(owner)}`, { method: 'DELETE' });
+
+export const authChallenge = (account: string) =>
+  api<{ transaction: string; networkPassphrase: string }>('/api/auth/challenge', { method: 'POST', body: JSON.stringify({ account }) });
+export const authToken = (transaction: string) =>
+  api<{ token: string; account: string; expiresAt: string }>('/api/auth/token', { method: 'POST', body: JSON.stringify({ transaction }) });

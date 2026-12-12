@@ -24,7 +24,19 @@ function paidLine(s: Snipe) {
 
 // The server owns snipes. We poll so executions done by the background worker
 // show up (and get announced) without a refresh.
-export function useSnipes(owner: string, signXdr?: (xdr: string) => Promise<string>, intervalMs = 10_000) {
+// gate: a signed-in wallet's list only loads once the server has its session
+export interface SnipeGate {
+  ready: boolean;
+  message: string | null;
+  retry?: () => void;
+}
+
+export function useSnipes(
+  owner: string,
+  signXdr?: (xdr: string) => Promise<string>,
+  gate: SnipeGate = { ready: true, message: null },
+  intervalMs = 10_000,
+) {
   const toast = useToast();
   const [snipes, setSnipes] = useState<Snipe[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,6 +97,7 @@ export function useSnipes(owner: string, signXdr?: (xdr: string) => Promise<stri
 
   const refresh = useCallback(async () => {
     const forOwner = owner;
+    if (!gate.ready) return;
     try {
       const rows = await listSnipes(forOwner);
       if (ownerRef.current !== forOwner) return;
@@ -96,16 +109,22 @@ export function useSnipes(owner: string, signXdr?: (xdr: string) => Promise<stri
     } finally {
       if (ownerRef.current === forOwner) setLoading(false);
     }
-  }, [owner, announce]);
+  }, [owner, announce, gate.ready]);
 
   useEffect(() => {
     seen.current = null;
-    setLoading(true);
     setSnipes([]);
+    if (!gate.ready) {
+      setLoading(!gate.message);
+      setError(gate.message);
+      return;
+    }
+    setLoading(true);
+    setError(null);
     refresh();
     const id = window.setInterval(refresh, intervalMs);
     return () => window.clearInterval(id);
-  }, [refresh, intervalMs]);
+  }, [refresh, intervalMs, gate.ready, gate.message]);
 
   const upsert = (s: Snipe) => {
     // we already show the result where the user clicked, don't toast it again on the next poll
@@ -209,5 +228,5 @@ export function useSnipes(owner: string, signXdr?: (xdr: string) => Promise<stri
     [toast, refresh],
   );
 
-  return { snipes, loading, error, create, fund, simulate, cancel, pending, refresh };
+  return { snipes, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
 }

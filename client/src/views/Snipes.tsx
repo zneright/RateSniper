@@ -37,6 +37,7 @@ export function Snipes({
   onCancel,
   onFund,
   onNewSnipe,
+  onRetry,
 }: {
   snipes: Snipe[];
   rates: RateMap;
@@ -48,6 +49,7 @@ export function Snipes({
   onCancel: (id: string) => Promise<void>;
   onFund: (id: string) => Promise<void>;
   onNewSnipe: () => void;
+  onRetry?: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [demo, setDemo] = useState<DemoResult | null>(null);
@@ -153,7 +155,12 @@ export function Snipes({
         {error && snipes.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <p className="text-sm text-negative">Couldn't load snipes</p>
-            <p className="mt-1 text-[13px] text-muted">{error}</p>
+            <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">{error}</p>
+            {onRetry && (
+              <Button size="sm" className="mt-4" onClick={onRetry}>
+                Try again
+              </Button>
+            )}
           </div>
         ) : loading && snipes.length === 0 ? (
           <div className="flex justify-center px-5 py-14">

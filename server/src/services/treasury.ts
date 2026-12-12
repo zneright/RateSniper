@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import {
   Asset,
   BASE_FEE,
@@ -256,4 +257,10 @@ export function sendPayment(p: TreasuryPayment): Promise<TreasuryResult> {
 
     return { hash, asset: useUsdc ? 'USDC' : 'XLM', amount, createdAccount };
   });
+}
+
+// Stable secrets for other services (sign-in keys), derived so they survive restarts.
+export async function derivedSeed(label: string): Promise<Buffer> {
+  await ensureTreasury();
+  return createHash('sha256').update(`${label}:${state!.treasury.secret()}`).digest();
 }
