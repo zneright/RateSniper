@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { authChallenge, authToken } from '../lib/api';
+import { isVaultLoadError, walletErrorText } from '../lib/walletErrors';
 import { onSessionChange, saveSession, sessionFor, setActiveAccount } from '../lib/session';
 
 export type SessionState = 'none' | 'blocked' | 'signing' | 'ready' | 'error';
@@ -14,6 +15,8 @@ export function useSession(account: string | null, signXdr: (xdr: string) => Pro
   // don't retry a failed attempt on its own, or a broken wallet would loop
   const failedFor = useRef<string | null>(null);
   const running = useRef<string | null>(null);
+  // the Cavos vault sometimes takes too long on first load; one quiet retry covers most of those
+  const retried = useRef(false);
 
   useEffect(() => onSessionChange(() => setVersion((v) => v + 1)), []);
 
@@ -44,8 +47,14 @@ export function useSession(account: string | null, signXdr: (xdr: string) => Pro
         setError(null);
         setState('ready');
       } catch (err) {
+        running.current = null;
+        if (isVaultLoadError(err) && !retried.current) {
+          retried.current = true;
+          window.setTimeout(() => setVersion((v) => v + 1), 3000);
+          return;
+        }
         failedFor.current = account;
-        setError(err instanceof Error ? err.message : 'Could not confirm this wallet');
+        setError(walletErrorText(err, 'Could not confirm this wallet'));
         setState('error');
       } finally {
         running.current = null;
@@ -55,6 +64,7 @@ export function useSession(account: string | null, signXdr: (xdr: string) => Pro
 
   const retry = useCallback(() => {
     failedFor.current = null;
+    retried.current = false;
     setVersion((v) => v + 1);
   }, []);
 

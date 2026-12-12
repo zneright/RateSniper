@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '../components/Toast';
 import { cancelSnipe, createSnipe, getDepositXdr, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
+import { walletErrorText } from '../lib/walletErrors';
 import { formatRate, formatSavings, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
 
@@ -10,7 +11,7 @@ const stateKey = (s: Snipe) => `${s.status}:${s.payout?.status ?? ''}:${s.refund
 
 const xlm = (amount: string) => `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
 
-const errText = (err: unknown) => (err instanceof Error ? err.message : undefined);
+const errText = (err: unknown) => (err ? walletErrorText(err) : undefined);
 
 function paidLine(s: Snipe) {
   const p = s.payout;

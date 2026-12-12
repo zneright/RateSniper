@@ -6,10 +6,9 @@ import { CopyButton } from './CopyButton';
 import { Icon, type IconName } from './Icon';
 import { useToast } from './Toast';
 import { Button, Card, Spinner, cx } from './ui';
+import { walletErrorText } from '../lib/walletErrors';
 
-function errorText(err: unknown) {
-  return err instanceof Error ? err.message : 'Something went wrong';
-}
+const errorText = (err: unknown) => walletErrorText(err);
 
 export function AccountCard({
   wallet,

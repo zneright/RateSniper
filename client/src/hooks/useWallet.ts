@@ -2,6 +2,7 @@ import { markSigningIn } from './useHashView';
 import { useCallback, useState } from 'react';
 import { useCavos } from '@cavos/kit/react';
 import { clearSession } from '../lib/session';
+import { walletErrorText } from '../lib/walletErrors';
 import { USDC_ISSUER } from '../lib/stellar';
 
 export const CAVOS_APP_ID = import.meta.env.VITE_CAVOS_APP_ID ?? '';
@@ -68,7 +69,7 @@ export function useWallet() {
     // on a browser that doesn't: restore the key from the synced passkey
     approveWithPasskey: () => withPasskey(cavos.approveDeviceWithPasskey),
     passkeyPending,
-    authError: cavos.authError,
+    authError: cavos.authError ? walletErrorText(cavos.authError) : null,
     signIn: () => {
       markSigningIn();
       cavos.clearAuthError();
