@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { activeAccount, authHeader, clearSession, sessionFor } from './session';
-import type { HistoryRange, Pair, PricePoint, RatesSnapshot, Snipe, SnipeDraft } from './types';
+import type { HistoryRange, LocalPayout, Pair, PricePoint, QrPayee, RatesSnapshot, Snipe, SnipeDraft } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
@@ -52,7 +52,7 @@ export interface Health {
   uptimeSec: number;
   snipes: { total: number; watching: number };
   worker: { enabled: boolean; schedule: string; lastTickAt: string | null; ticks: number };
-  payout: { provider: 'fystack' | 'stellar-testnet'; treasury?: { address: string }; vault?: string | null };
+  payout: { provider: 'fystack' | 'stellar-testnet'; treasury?: { address: string }; vault?: string | null; local?: 'gaian-sandbox' | null };
 }
 
 export const getHealth = () => api<Health>('/api/health');
@@ -61,6 +61,8 @@ export const getRates = () => api<RatesSnapshot>('/api/rates');
 
 export const getRateHistory = (pair: Pair, range: HistoryRange) =>
   api<{ points: PricePoint[] }>(`/api/rates/history?pair=${encodeURIComponent(pair)}&range=${range}`).then((r) => r.points);
+
+export const checkQr = (qr: string) => api<QrPayee>('/api/qr', { method: 'POST', body: JSON.stringify({ qr }), timeoutMs: 30_000 });
 
 export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${encodeURIComponent(owner)}`);
 
@@ -142,5 +144,6 @@ export interface PublicReceipt {
   executedAt?: string;
   recipient: { kind: 'stellar' | 'bank'; label: string; name?: string };
   payout: { asset: string; amount: string; provider: 'fystack' | 'stellar-testnet'; txHash?: string; explorerUrl?: string };
+  local?: LocalPayout;
 }
 export const getReceipt = (id: string) => api<PublicReceipt>(`/api/receipts/${encodeURIComponent(id)}`);

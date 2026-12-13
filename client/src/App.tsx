@@ -158,6 +158,7 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
         {view === 'new' && (
           <CreateSnipe
             rates={rates}
+            qrPayouts={Boolean(health?.payout.local)}
             cantSign={wallet.needsDeviceApproval}
             onCreate={async (draft) => {
               await create(draft);

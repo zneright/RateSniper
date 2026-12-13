@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { config } from './config.js';
 import { confirmed } from './services/deposit.js';
 import { executeSnipe, failSnipe, followRefund, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
+import { settleLocals } from './services/local.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
 import { finishCancelledPlans, runPlans } from './services/plans.js';
@@ -143,6 +144,8 @@ export async function tick() {
     await checkSnipes();
     await runPlans();
     await settlePending();
+    // not awaited: waiting on Gaian shouldn't hold up the next rate check
+    void settleLocals().catch((err) => console.warn('[gaian] check failed:', (err as Error).message));
     await retryRefunds();
     await settleRefunds();
     workerState.lastError = null;

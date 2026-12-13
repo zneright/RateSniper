@@ -18,6 +18,7 @@ import {
   formatPct,
   formatRate,
   formatSavings,
+  pesosPending,
   savingsOf,
   shortAddress,
   timeAgo,
@@ -348,22 +349,24 @@ function Progress({ snipe: s, rate, week }: { snipe: Snipe; rate?: number; week?
   );
 }
 
-const STEPS = ['Funded', 'Watching', 'Paid'] as const;
+const STEPS = ['Funded', 'Watching', 'Paid'];
 
 function Timeline({ snipe: s }: { snipe: Snipe }) {
   if (s.status === 'CANCELLED' || s.status === 'FAILED') return null;
+  // a QR payout has one more stop: the pesos
+  const pesos = s.recipient.kind === 'bank' && Boolean(s.recipient.qr) && s.local?.status !== 'FAILED';
   const reached =
-    s.status === 'AWAITING_DEPOSIT' ? 0 : s.status === 'WATCHING' ? 2 : s.status === 'EXECUTING' ? 2 : 3;
-  const labels = s.deposit?.txHash || s.status === 'AWAITING_DEPOSIT' ? STEPS : (['Created', 'Watching', 'Paid'] as const);
+    s.status === 'AWAITING_DEPOSIT' ? 0 : s.status === 'WATCHING' ? 2 : s.status === 'EXECUTING' ? 2 : pesosPending(s) || s.local?.status === 'COMPLETED' ? 4 : 3;
+  const labels = [...(s.deposit?.txHash || s.status === 'AWAITING_DEPOSIT' ? STEPS : ['Created', 'Watching', 'Paid']), ...(pesos ? ['Pesos'] : [])];
   return (
-    <ol className="mt-3 flex items-center gap-2 text-[11px] font-medium">
+    <ol className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[11px] font-medium sm:gap-x-2">
       {labels.map((label, i) => {
         const done = i < reached;
-        const current = i === reached - 1 && s.status !== 'EXECUTED';
+        const current = i === reached - 1 && (s.status !== 'EXECUTED' || pesosPending(s));
         return (
-          <li key={label} className="flex items-center gap-2">
-            {i > 0 && <span className={`h-px w-5 sm:w-8 ${done ? 'bg-accent/50' : 'bg-line-strong'}`} />}
-            <span className={`flex items-center gap-1.5 ${done ? 'text-fg' : 'text-faint'}`}>
+          <li key={label} className="flex items-center gap-1.5 sm:gap-2">
+            {i > 0 && <span className={`h-px sm:w-8 ${labels.length > 3 ? 'w-2' : 'w-5'} ${done ? 'bg-accent/50' : 'bg-line-strong'}`} />}
+            <span className={`flex items-center gap-1 sm:gap-1.5 ${done ? 'text-fg' : 'text-faint'}`}>
               <span
                 className={`flex size-4 items-center justify-center rounded-full ${
                   done ? (current ? 'bg-info/15 text-info' : 'bg-accent text-white') : 'border border-line-strong'
@@ -493,12 +496,42 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
           </span>
         </div>
       )}
+      {s.local || pesosPending(s) ? <PesoLine snipe={s} /> : null}
       {p?.note && (
         <p className="line-clamp-2 text-xs text-faint" title={p.note}>
           {p.note}
         </p>
       )}
     </div>
+  );
+}
+
+function PesoLine({ snipe: s }: { snipe: Snipe }) {
+  const l = s.local;
+  if (l?.status === 'COMPLETED') {
+    return (
+      <p className="num text-xs">
+        <span className="text-positive">{t("₱{amount} completed in Gaian's sandbox", { amount: formatAmount(l.amount) })}</span>
+        {l.explorerUrl && (
+          <>
+            {' · '}
+            <TxLink href={l.explorerUrl}>{t('Payment to Gaian')}</TxLink>
+          </>
+        )}
+      </p>
+    );
+  }
+  if (l?.status === 'FAILED') {
+    return (
+      <p className="text-xs text-warn" title={l.error}>
+        {t("Gaian couldn't finish the peso side, so treat that part as simulated.")}
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-center gap-2 text-xs text-muted">
+      <Spinner className="size-3" /> {t('Gaian is paying the pesos…')}
+    </p>
   );
 }
 

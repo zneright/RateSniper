@@ -4,7 +4,28 @@ export type SnipeStatus = 'AWAITING_DEPOSIT' | 'WATCHING' | 'EXECUTING' | 'EXECU
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
-  | { kind: 'bank'; bank: string; accountNumber: string; accountName: string };
+  | { kind: 'bank'; bank: string; accountNumber: string; accountName: string; qr?: string };
+
+// who a QR Ph code pays, read by the server
+export interface QrPayee {
+  bank: string;
+  account: string;
+  name: string;
+  city?: string;
+}
+
+// the peso side of a QR payout
+export interface LocalPayout {
+  status: 'PAYING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  amount?: number;
+  rate?: number;
+  feeUsd?: number;
+  usdc?: string;
+  orderId?: string;
+  txHash?: string;
+  explorerUrl?: string;
+  error?: string;
+}
 
 export interface PayoutReceipt {
   provider: 'fystack' | 'stellar-testnet';
@@ -64,6 +85,7 @@ export interface Snipe {
   refund?: PayoutReceipt;
   executedRate?: number;
   payout?: PayoutReceipt;
+  local?: LocalPayout;
   error?: string;
 }
 

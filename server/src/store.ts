@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ensureDb, transaction, usingDb } from './db.js';
-import type { Snipe } from './types.js';
+import type { LocalPayout, Snipe } from './types.js';
 
 const file = config.snipesFile;
 
@@ -142,6 +142,13 @@ export function releaseDeposit(id: string, hash: string): Promise<Snipe | undefi
 // Saves the hash of a refund's second transfer, unless another server got there first.
 export function claimForward(id: string, previous: string | undefined, hash: string): Promise<Snipe | undefined> {
   return change(id, (s) => s.refund?.status === 'PENDING' && s.forwardTxHash === previous, { forwardTxHash: hash, forwardAt: new Date().toISOString() });
+}
+
+// Moves the peso payout along, unless it's finished or another server already sent a different
+// payment. Whoever saves a hash first is the only one who may send.
+export function updateLocal(id: string, previous: string | undefined, local: LocalPayout): Promise<Snipe | undefined> {
+  const open = (s: Snipe) => s.status === 'EXECUTED' && s.local?.txHash === previous && s.local?.status !== 'COMPLETED' && s.local?.status !== 'FAILED';
+  return change(id, open, { local });
 }
 
 // Compare-and-set on status. Returns undefined if the snipe isn't in `from`,

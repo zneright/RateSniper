@@ -20,6 +20,8 @@ const DICT: Record<string, Entry> = {
   '{amount} to {to}': ['{amount} para {to}', '{amount} papunta sa {to}', '{amount} → {to}'],
   'Rate alert: {pair} hit {rate}': ['Alerta: {pair} llegó a {rate}', 'Rate alert: umabot ang {pair} sa {rate}', 'Kur bildirimi: {pair} {rate} oldu'],
   "That's at or above your {rate} target. Open RateSniper if you want to send now.": ['Está en o por encima de tu objetivo de {rate}. Abre RateSniper si quieres enviar ahora.', 'Nasa o lampas na ito sa target mong {rate}. Buksan ang RateSniper kung gusto mong magpadala ngayon.', 'Bu, {rate} hedefinde ya da üstünde. Şimdi göndermek istersen RateSniper\'ı aç.'],
+  'Peso payout completed': ['Pago en pesos completado', 'Tapos na ang peso payout', 'Peso ödemesi tamamlandı'],
+  "{amount} to {to}. This is Gaian's test system, so no real pesos moved.": ['{amount} para {to}. Es el sistema de pruebas de Gaian, así que no se movieron pesos reales.', '{amount} papunta sa {to}. Test system ito ng Gaian, kaya walang totoong pisong gumalaw.', "{amount} → {to}. Bu, Gaian'ın test sistemi; gerçek peso gönderilmedi."],
   'Snipe failed': ['El snipe falló', 'Pumalya ang snipe', 'Snipe başarısız'],
   'Payout could not be sent': ['No se pudo enviar el pago', 'Hindi naipadala ang bayad', 'Ödeme gönderilemedi'],
   'Monthly plan is live': ['El plan mensual está activo', 'Live na ang monthly plan', 'Aylık plan aktif'],

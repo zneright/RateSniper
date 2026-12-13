@@ -3,12 +3,12 @@ import { t } from '../i18n';
 import { useToast } from '../components/Toast';
 import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
-import { formatRate, formatSavings, savingsOf } from '../lib/format';
+import { formatAmount, formatRate, formatSavings, pesosPending, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
 
 const PROVIDER = { fystack: 'Fystack', 'stellar-testnet': 'the testnet treasury' } as const;
 
-const stateKey = (s: Snipe) => `${s.status}:${s.payout?.status ?? ''}:${s.refund?.status ?? ''}`;
+const stateKey = (s: Snipe) => `${s.status}:${s.payout?.status ?? ''}:${s.refund?.status ?? ''}:${s.local?.status ?? ''}`;
 
 const xlm = (amount: string) => `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
 
@@ -61,6 +61,19 @@ export function useSnipes(
         // the demo panel reports its own result
         if (!before || before === stateKey(s) || s.id === inFlight.current) continue;
         const [wasStatus, wasPayout] = before.split(':');
+
+        // the payout was announced already, this is the peso side moving along
+        if (s.status === 'EXECUTED' && wasStatus === 'EXECUTED' && wasPayout === 'SUCCESS') {
+          if (s.local?.status === 'COMPLETED') {
+            toast({
+              tone: 'ok',
+              title: 'Peso payout completed',
+              body: t("{amount} through Gaian's sandbox. No real pesos moved.", { amount: `₱${formatAmount(s.local.amount)}` }),
+              link: s.local.explorerUrl ? { href: s.local.explorerUrl, label: 'View transaction' } : undefined,
+            });
+          }
+          continue;
+        }
 
         if (s.status === 'ALERTED') {
           toast({ tone: 'ok', title: t('Rate alert: {pair} hit {rate}', { pair: s.pair, rate: formatRate(s.pair, s.executedRate) }), body: t('At or above your {rate} target.', { rate: formatRate(s.pair, s.targetRate) }) });
@@ -136,6 +149,14 @@ export function useSnipes(
     const id = window.setInterval(refresh, intervalMs);
     return () => window.clearInterval(id);
   }, [refresh, intervalMs, gate.ready, gate.message]);
+
+  // the peso side takes seconds, so look more often while one is under way
+  const waiting = snipes.some(pesosPending);
+  useEffect(() => {
+    if (!waiting) return;
+    const id = window.setInterval(refresh, 3_000);
+    return () => window.clearInterval(id);
+  }, [waiting, refresh]);
 
   const upsert = (s: Snipe) => {
     // we already show the result where the user clicked, don't toast it again on the next poll

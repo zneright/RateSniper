@@ -90,4 +90,8 @@ export function formatSavings(sv: Savings): string {
   return t('{amount} vs when you set it', { amount: `${sign}${sv.prefix}${formatAmount(Math.abs(sv.value))}` });
 }
 
+// paid on Stellar, and the pesos are still on their way through Gaian
+export const pesosPending = (s: Snipe) =>
+  s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS' && s.recipient.kind === 'bank' && Boolean(s.recipient.qr) && s.local?.status !== 'COMPLETED' && s.local?.status !== 'FAILED';
+
 export const REASON_LABEL = { target: 'Target hit', deadline: 'Deadline', 'stop-loss': 'Stop-loss' } as const;

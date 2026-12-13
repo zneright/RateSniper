@@ -9,7 +9,7 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 | **Live demo** | https://rate-sniper.vercel.app |
 | **API health** | https://ratesniper-api.onrender.com/api/health |
 | **Video walkthrough** | _coming soon_ |
-| **Tracks** | Payments & Remittances · Stellar Payments with Fystack & Gaian (uses Fystack) |
+| **Tracks** | Payments & Remittances · Stellar Payments with Fystack & Gaian (uses both) |
 | **License** | MIT |
 
 ### Stellar tools used
@@ -18,6 +18,7 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 |---|---|
 | **Stellar testnet** | Every deposit, payout and refund is a Stellar transaction you can open on stellar.expert. Horizon for balances, Friendbot for new wallets. |
 | **Fystack** (sponsored track) | The MPC wallet that holds deposits and sends payouts and refunds, with a policy rule that auto-approves small testnet withdrawals. |
+| **Gaian** (sponsored track) | The peso side. Paste or upload a QR Ph code, and once the rate hits, our payout account pays a Gaian sandbox order with testnet USDC on Stellar. Gaian reports the pesos as paid. |
 | **Reflector** (ecosystem tool) | The SEP-40 price oracle. The worker reads it every minute to decide when a snipe fires, and the charts use its price history. |
 | **Cavos** (ecosystem tool) | Sign-in with Google or email that gives each user a Stellar wallet, with no seed phrase. It signs every deposit. |
 | **Passkey Kit** (ecosystem tool) | The second way to sign in. Your face, fingerprint or screen lock controls a smart contract wallet on Stellar, with no email and no seed phrase. |
@@ -26,7 +27,7 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 
 1. Open https://rate-sniper.vercel.app, press **Log in** and pick Google, email or a passkey. You get a Stellar testnet wallet.
 2. Press **Fund** for 10,000 free test XLM, then make a snipe and press **Create and deposit**.
-3. Go to **Snipes** and press **Simulate rate hit**. Your deposit goes out through Fystack and you get a stellar.expert link in about five seconds.
+3. Go to **Snipes** and press **Simulate rate hit**. Your deposit goes out through Fystack and you get a stellar.expert link in about five seconds. With a QR Ph recipient (press **Use a sample** if you don't have a code), the peso order completes a few seconds later.
 
 The server runs on Render's free plan and can take up to a minute to wake up on the first visit.
 
@@ -58,7 +59,15 @@ You create a **snipe**: an amount, a currency pair, a target rate and a recipien
 - While you type a target, the form tells you how often the market actually got there recently ("Reached twice in the last 24 hours, most recently 3h ago", or how far below it the high was). Watching snipes show the same for the past week. It's past prices from the oracle history, never a forecast.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
 
-Recipients can be a Stellar address or a bank account. Bank payouts settle on Stellar into an off-ramp account. The last step into the actual bank is simulated, because this is all sandbox.
+Recipients can be:
+
+| Recipient | What happens when the rate hits |
+|---|---|
+| **QR Ph code** (GCash, Maya, any InstaPay bank) | Fystack pays our payout account, which pays a Gaian order in testnet USDC. Gaian's sandbox marks the pesos as paid. The receipt shows Gaian's rate, fee and order number. |
+| **Stellar address** | Fystack pays it directly. |
+| **Account number** | Fystack pays our payout account. The step into the bank is simulated. |
+
+All of it is sandbox, so no real pesos or lira arrive.
 
 ### For judges: demo mode
 
@@ -79,6 +88,7 @@ Waiting for USD/PHP to move is no fun in a five-minute review. Log in, fund the 
                                           │ payout                            │
                                           │   Fystack MPC wallet (sandbox)    │
                                           │   fallback: testnet treasury      │
+                                          │   QR Ph: Gaian order (sandbox)    │
                                           │                                   │
                                           │ Postgres  (JSON files locally)    │
                                           └───────────────────────────────────┘
@@ -97,6 +107,7 @@ Waiting for USD/PHP to move is no fun in a five-minute review. Log in, fund the 
 | **Passkey Kit** (`passkey-kit`) | Passkey sign-in. The wallet is a Soroban contract (a `C…` address) that only obeys its passkey. The server submits its transactions and pays the network fees. |
 | **Reflector** (SEP-40) | The price source. The server calls `lastprice` through Soroban RPC `simulateTransaction`, so reading costs nothing and needs no funded account. The chart history comes from `prices` and `price(asset, timestamp)`, which backfill the last day on startup. |
 | **Fystack** | The payout wallet. An MPC wallet in the Fystack sandbox sends each payout with a per-snipe idempotency key. A policy rule auto-approves small testnet payouts, so nobody has to click Approve. |
+| **Gaian** (API v2) | Pesos for QR Ph recipients. Quote, order, a path payment from XLM to the exact USDC on Stellar testnet, then verify and poll until the order completes. |
 
 Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is Postgres when `DATABASE_URL` is set, and plain JSON files in `server/data/` when it isn't, so you can run it locally without a database.
 
@@ -109,12 +120,17 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 - **A refused payout comes back on its own.** If Fystack or the network turns a funded payout down for good, the deposit is refunded. If the answer is unclear, RateSniper keeps asking instead, so nobody gets both the payout and the refund.
 - **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again. Cancelling a monthly plan works out what's left on the locked row, so a month that starts at the same moment can't be refunded twice.
 - **Never paying twice.** A snipe moves from `WATCHING` to `EXECUTING` with a compare-and-set, so the worker and the demo button can't both fire it. Fystack gets the same idempotency key on every retry. The treasury path saves the transaction hash before broadcasting, and after a crash it checks Horizon for that hash before trying again.
+- **Not trusting the payment Gaian hands us.** Gaian returns a ready-made transaction to sign. Before signing, the server checks it is a single testnet payment from our account to the order's address, for the quoted USDC, with the order's memo, and that it can't cost more than the snipe deposited. The hash is saved before sending, and a new payment is only made once the old one has expired unseen, so a crash can't pay twice.
+- **The QR code says who gets paid.** The server reads the bank, account and name from the code itself, checks its checksum and asks Gaian if it can pay it, all before the deposit. One-time and fixed-amount codes are refused, because they can't wait for a rate.
 - **Never firing on a stale price.** The worker only acts on a fresh oracle read, and that includes deadlines and stop-losses: a missed deadline waits for a real price rather than sending at a cached one. Cached or fallback prices are shown in the UI, labelled as such, and are never used to trigger a payout.
 - **Pending isn't failed.** If a Fystack withdrawal needs a human approval, or a status check times out, the snipe stays pending and the worker keeps checking until Fystack gives a final answer.
 
 ### Honest notes
 
 - **The FX pairs come from Reflector mainnet.** Reflector's testnet FX feed doesn't list PHP or TRY. The server reads them from the mainnet FX contract through a read-only simulation: no account, no signature, no funds. XLM/USD comes from the testnet feed. Everything that moves money is testnet.
+- **The pesos are a sandbox order.** Gaian's sandbox runs the whole order and reports it completed, but nothing reaches a real GCash or bank account. If Gaian can't take an order, the app says that part is simulated instead of calling it paid.
+- **One approved test user.** Gaian wants an ID check for whoever sends. Every sandbox order uses the same approved test user. A real launch needs a check per sender.
+- **We cover Gaian's fee here.** The family gets exactly the pesos shown at the rate that fired, and our testnet payout account pays the fee and any gap to Gaian's own rate. A real service would have to price that in.
 - **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust. I kept to a custodial MPC vault for this build because it is how a hosted remittance service holds funds today, and it keeps every moving part on tools I could test end to end in two weeks. Moving deposits into an escrow (Trustless Work, for example) is the obvious next step.
 - **Deposits are in XLM.** It's sized at the Reflector XLM/USD price when you create the snipe, and paid out (or refunded) as exactly that XLM, so the vault never gains or loses on a price move.
 - **The Fystack wallet sends XLM.** A Friendbot-funded sandbox wallet has no testnet USDC, so the USDC amount is converted at the Reflector XLM/USD price and sent as XLM. The receipt says so.
@@ -162,6 +178,15 @@ Nothing to set up, but a passkey belongs to the domain it was made on: one from 
 5. Turn on 2FA for your account. Fystack asks for it on manual approvals.
 6. **Auto-approve payouts:** go to Wallet → Settings → **Policy rules** → Create Policy. Add a rule with **Trigger action** `Withdrawal create`, **Effect** `ALLOW`, and the condition **Withdrawal · Asset Symbol** is any of `XLM`. Attach it to your wallet and enable it. Withdrawals that don't match the rule still wait for an approval.
 
+### Gaian (optional, sandbox only)
+
+Without it, bank payouts stay simulated and the QR option is hidden. The server only ever talks to `sandbox.gaian.network`.
+
+1. At [client-admin.gaian.network](https://client-admin.gaian.network), turn the **Production** switch **off**, then create an API key. Put both halves in `server/.env`.
+2. Run `npm run gaian:info` in `server/`. It checks the key and makes a sandbox user, then prints a link for that user's ID check.
+3. Open the link. It must say **Sandbox**. Choose the **Approved** test result and use a sample document, not your own ID.
+4. Put the user's ID in `GAIAN_USER_ID` and run the check again. Every line should say `yes`.
+
 ### Telegram alerts (optional)
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and pick a name. It gives you a token.
@@ -184,7 +209,7 @@ With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If 
 - `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://ratesniper.vercel.app`. Comma-separate it if you also want localhost.
 - `TREASURY_SECRET` = the `secret` from your local `server/data/treasury.json`. Free instances have no disk; without this, a new treasury is generated on every deploy.
 - `DATABASE_URL` = the **internal** URL of a Render Postgres database in the same region. The Blueprint creates one for you.
-- The Fystack variables from your local `.env`.
+- The Fystack and Gaian variables from your local `.env`. Leave `SETTLEMENT_ADDRESS` empty, because the server has to hold that account's key to pay Gaian.
 
 Snipes, receipts, Telegram links and price history live in Postgres, so they survive restarts and deploys. If the server stops halfway through a deposit, payout or refund, it finishes the job when it comes back. `/api/health` shows which storage is in use.
 
@@ -206,6 +231,7 @@ client/   React app (views, hooks, Cavos + Horizon helpers)
 server/   API, worker, Reflector reader, payout adapters
   src/services/reflector.ts   oracle reads, cache, fallback
   src/services/payout.ts      Fystack + treasury payouts
+  src/services/local.ts       the peso side of a QR Ph payout, through Gaian
   src/worker.ts               the once-a-minute loop
 render.yaml                   Render blueprint for the server
 ```

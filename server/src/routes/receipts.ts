@@ -13,6 +13,13 @@ function maskRecipient(s: Snipe) {
   return { kind: 'bank' as const, label: `${r.bank} ••${r.accountNumber.slice(-4)}`, name: first };
 }
 
+// why a peso payout failed is the owner's business, so only the state is shown
+function localPart(s: Snipe) {
+  const l = s.local;
+  if (!l) return s.recipient.kind === 'bank' && s.recipient.qr ? { status: 'PAYING' as const } : undefined;
+  return { status: l.status, amount: l.amount, rate: l.rate, feeUsd: l.feeUsd, usdc: l.usdc, orderId: l.orderId, txHash: l.txHash, explorerUrl: l.explorerUrl };
+}
+
 export function publicReceipt(s: Snipe) {
   const p = s.payout!;
   return {
@@ -30,6 +37,7 @@ export function publicReceipt(s: Snipe) {
     executedAt: s.executedAt ?? s.triggeredAt,
     recipient: maskRecipient(s),
     payout: { asset: p.asset, amount: p.amount, provider: p.provider, txHash: p.txHash, explorerUrl: p.explorerUrl },
+    local: localPart(s),
   };
 }
 

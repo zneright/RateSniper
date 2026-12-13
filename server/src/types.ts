@@ -10,7 +10,7 @@ export type SnipeStatus =
 
 export type Recipient =
   | { kind: 'stellar'; address: string }
-  | { kind: 'bank'; bank: string; accountNumber: string; accountName: string };
+  | { kind: 'bank'; bank: string; accountNumber: string; accountName: string; qr?: string };
 
 export type PayoutProviderName = 'fystack' | 'stellar-testnet';
 
@@ -27,6 +27,27 @@ export interface PayoutReceipt {
   note?: string;
   // set while the money sits with the relay account on its way to a passkey wallet
   relayTxHash?: string;
+}
+
+// The last step of a QR Ph payout: our payout account pays Gaian on Stellar, Gaian pays the pesos.
+export interface LocalPayout {
+  provider: 'gaian';
+  // PAYING until our Stellar payment lands, PROCESSING while Gaian has it
+  status: 'PAYING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  startedAt: string;
+  amount?: number; // pesos
+  currency?: 'PHP';
+  rate?: number;
+  feeUsd?: number;
+  usdc?: string;
+  orderId?: string;
+  // saved before the payment is sent, so it can never go out twice
+  txHash?: string;
+  // after this the network refuses the payment
+  expiresAt?: string;
+  explorerUrl?: string;
+  doneAt?: string;
+  error?: string;
 }
 
 // The user's own funds, sent from their wallet to the vault before the snipe goes live.
@@ -95,6 +116,7 @@ export interface Snipe {
   // XLM a payout was priced at, saved before sending so a retry asks for the same amount
   quotedXlm?: string;
   payout?: PayoutReceipt;
+  local?: LocalPayout;
   error?: string;
   failedAt?: string;
   // missing on alerts, which send nothing

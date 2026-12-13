@@ -9,6 +9,7 @@ import {
   Memo,
   Networks,
   Operation,
+  type Transaction,
   TransactionBuilder,
 } from '@stellar/stellar-sdk';
 import { config } from '../config.js';
@@ -28,7 +29,7 @@ interface TreasuryFile {
   settlementSecret: string;
 }
 
-let state: { treasury: Keypair; settlement: string } | null = null;
+let state: { treasury: Keypair; settlement: string; settlementKey: Keypair } | null = null;
 let ready: Promise<void> | null = null;
 
 // Stellar sequence numbers make concurrent submits from one account collide.
@@ -99,7 +100,7 @@ async function init() {
     await friendbot(settlement);
   }
 
-  state = { treasury, settlement };
+  state = { treasury, settlement, settlementKey: settlementKp };
   console.log(`[treasury] ready ${treasury.publicKey()} (settlement ${settlement})`);
 }
 
@@ -126,6 +127,12 @@ export async function treasuryInfo() {
 export async function settlementAddress() {
   await ensureTreasury();
   return state!.settlement;
+}
+
+// Null when SETTLEMENT_ADDRESS points at an account we hold no key for.
+export async function settlementKey(): Promise<Keypair | null> {
+  await ensureTreasury();
+  return state!.settlementKey.publicKey() === state!.settlement ? state!.settlementKey : null;
 }
 
 // Friendbot only funds new accounts, so once the treasury runs low we roll to a
@@ -179,6 +186,9 @@ export async function txSucceeded(hash: string): Promise<boolean | null> {
     throw err;
   }
 }
+
+// Sends a signed payment. An error isn't proof it failed, so callers look the hash up afterwards.
+export const submitTx = (tx: Transaction) => horizon.submitTransaction(tx);
 
 export interface TreasuryPayment {
   destination: string;

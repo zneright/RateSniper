@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
+import { gaianConfigured } from '../config.js';
 import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
 import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
+import { checkQr } from '../services/gaian.js';
+import { QrError, readQrPh } from '../services/qrph.js';
 import { isWallet, NotSent } from '../services/passkey.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { claimDeposit, getSnipe, insertSnipe, listSnipes, releaseDeposit, transitionSnipe } from '../store.js';
@@ -20,11 +23,22 @@ type Body = Record<string, unknown>;
 
 const str = (v: unknown, max = 120) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-function parseRecipient(raw: unknown): Recipient | string {
+function parseRecipient(raw: unknown, pair: Pair): Recipient | string {
   const r = (raw ?? {}) as Body;
   if (r.kind === 'stellar') {
     const address = str(r.address, 56).toUpperCase();
     return StrKey.isValidEd25519PublicKey(address) ? { kind: 'stellar', address } : 'Invalid Stellar address';
+  }
+  if (r.kind === 'bank' && r.qr) {
+    if (pair !== 'USD/PHP') return 'QR Ph codes only work with USD/PHP';
+    const qr = str(r.qr, 512);
+    try {
+      // who gets paid comes from the code itself, never from what was typed next to it
+      const to = readQrPh(qr);
+      return { kind: 'bank', bank: to.bank, accountNumber: to.account, accountName: to.name, qr };
+    } catch (err) {
+      return (err as Error).message;
+    }
   }
   if (r.kind === 'bank') {
     const bank = str(r.bank, 60);
@@ -59,7 +73,7 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
   const targetRate = Number(body.targetRate);
   if (!Number.isFinite(targetRate) || targetRate <= 0) return 'targetRate must be a positive number';
 
-  const recipient = parseRecipient(body.recipient);
+  const recipient = parseRecipient(body.recipient, pair);
   if (typeof recipient === 'string') return recipient;
 
   const isPlan = body.kind === 'plan';
@@ -105,6 +119,18 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
 
 // a payout to the vault itself would just disappear into everyone's deposits
 const OWN_VAULT = "That's the address of RateSniper's own vault. Enter the address of the person you're paying.";
+// asks our payout partner whether it can pay this code, before anyone deposits
+async function badQr(r: Recipient): Promise<string | undefined> {
+  if (r.kind !== 'bank' || !r.qr) return undefined;
+  if (!gaianConfigured) return 'QR payouts are not set up on this server';
+  return checkQr(r.qr).then(
+    () => undefined,
+    (err) => {
+      if (err instanceof QrError) return err.message;
+      throw err;
+    },
+  );
+}
 const paysVault = async (r: Recipient) => r.kind === 'stellar' && r.address === (await vaultAddress());
 
 snipesRouter.get('/', async (req, res, next) => {
@@ -127,6 +153,8 @@ snipesRouter.post('/', async (req, res, next) => {
     }
     if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
+    const qrProblem = await badQr(parsed.recipient);
+    if (qrProblem) return void res.status(400).json({ error: qrProblem });
     const open = (await listSnipes()).filter((s) => s.owner === parsed.owner && (s.status === 'WATCHING' || s.status === 'AWAITING_DEPOSIT'));
     if (open.length >= MAX_OPEN) return void res.status(409).json({ error: 'You have 50 snipes open. Cancel one before adding another.' });
     // best effort: a missing reference rate only means no savings line later
@@ -178,6 +206,8 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     });
     if (typeof parsed === 'string') return void res.status(400).json({ error: parsed });
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
+    const qrProblem = has('recipient') ? await badQr(parsed.recipient) : undefined;
+    if (qrProblem) return void res.status(400).json({ error: qrProblem });
     const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       targetRate: parsed.targetRate,
       recipient: parsed.recipient,

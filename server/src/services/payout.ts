@@ -1,8 +1,8 @@
-import { config, fystackConfigured } from '../config.js';
+import { config, fystackConfigured, gaianConfigured } from '../config.js';
 import type { PayoutProviderName, PayoutReceipt, Snipe } from '../types.js';
 import { getRate } from './reflector.js';
 import { isPasskeyWallet, relayAddress } from './passkey.js';
-import { describe, sendPayment, settlementAddress, treasuryInfo, txSucceeded } from './treasury.js';
+import { describe, sendPayment, settlementAddress, settlementKey, treasuryInfo, txSucceeded } from './treasury.js';
 
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 
@@ -41,6 +41,8 @@ const memoFor = (snipe: Snipe) => `RateSniper ${snipe.id.slice(0, 8)}`;
 
 function bankNote(snipe: Snipe): string | undefined {
   if (snipe.recipient.kind !== 'bank') return undefined;
+  // Gaian takes it from here and reports on its own
+  if (snipe.recipient.qr && gaianConfigured) return undefined;
   const { bank, accountNumber } = snipe.recipient;
   return `Settled on Stellar to the off-ramp account. ${bank} ••${accountNumber.slice(-4)} payout is simulated in sandbox.`;
 }
@@ -333,7 +335,9 @@ export async function refreshPendingPayout(snipe: Snipe, receipt = snipe.payout)
 
 export async function payoutInfo() {
   const provider = activeProvider();
-  const info: Record<string, unknown> = { provider, mode: config.payout.provider, fystackConfigured };
+  // Gaian is paid from the settlement account, so it only counts if we hold that key
+  const local = gaianConfigured && (await settlementKey().catch(() => null)) ? 'gaian-sandbox' : null;
+  const info: Record<string, unknown> = { provider, mode: config.payout.provider, fystackConfigured, local };
   if (provider === 'stellar-testnet' || config.payout.provider === 'auto') {
     try {
       Object.assign(info, { treasury: await treasuryInfo() });

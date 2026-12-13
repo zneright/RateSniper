@@ -3,6 +3,7 @@ import { usingDb } from '../db.js';
 import { claimForward, getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import type { PayoutReceipt, Snipe, TriggerReason } from '../types.js';
 import { FORWARD_TTL_MS, forwardXlm, isPasskeyWallet } from './passkey.js';
+import { followLocal } from './local.js';
 import { executePayout, executeRefund, explorerTx, neverSent, outcomeUnknown, PayoutRejectedError, refreshPendingPayout } from './payout.js';
 import { describe, txSucceeded } from './treasury.js';
 
@@ -125,6 +126,8 @@ async function attempt(snipe: Snipe, resumed: boolean): Promise<Snipe> {
       error: undefined,
     });
     console.log(`[exec] ${snipe.id} paid via ${receipt.provider} ${receipt.txHash ?? receipt.reference}`);
+    // the pesos follow on their own, nobody has to wait here for them
+    if (receipt.status === 'SUCCESS') void followLocal(snipe.id);
     return done!;
   } finally {
     inFlight.delete(snipe.id);

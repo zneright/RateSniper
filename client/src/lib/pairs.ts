@@ -18,7 +18,7 @@ export const PAIRS: PairInfo[] = [
     name: 'US Dollar → Philippine Peso',
     decimals: 3,
     prefix: '₱',
-    banks: ['GCash', 'Maya', 'BDO', 'BPI', 'UnionBank', 'InstaPay QR'],
+    banks: ['GCash', 'Maya', 'BDO', 'BPI', 'UnionBank'],
   },
   {
     id: 'USD/TRY',

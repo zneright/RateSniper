@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { t as tx } from '../i18n';
 import type { SnipeEdit } from '../lib/api';
-import { formatRate } from '../lib/format';
+import { describeRecipient, formatRate } from '../lib/format';
 import type { Snipe } from '../lib/types';
 import { Button, Field, Input } from './ui';
 
@@ -57,8 +57,11 @@ export function EditSnipe({
         targetRate: t,
         sendBy: sendBy ? new Date(sendBy).toISOString() : null,
         floorRate: f ?? null,
+        // left out for a QR code: who it pays can't be retyped
         recipient:
-          s.recipient.kind === 'stellar'
+          s.recipient.kind === 'bank' && s.recipient.qr
+            ? undefined
+            : s.recipient.kind === 'stellar'
             ? { kind: 'stellar', address: address.trim() }
             : { kind: 'bank', bank: bank.bank.trim(), accountNumber: bank.accountNumber.trim(), accountName: bank.accountName.trim() },
       });
@@ -95,6 +98,10 @@ export function EditSnipe({
           <Field label="Recipient address" htmlFor={id('addr')}>
             <Input id={id('addr')} value={address} onChange={(e) => setAddress(e.target.value)} className="font-mono text-[13px]" spellCheck={false} />
           </Field>
+        ) : s.recipient.qr ? (
+          <p className="text-[13px] text-muted">
+            {tx('Pays {name} with their QR code. To pay someone else, cancel and create a new snipe.', { name: `${s.recipient.accountName} · ${describeRecipient(s.recipient)}` })}
+          </p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Bank or wallet" htmlFor={id('bank')}>

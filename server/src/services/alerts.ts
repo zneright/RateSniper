@@ -60,6 +60,14 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
   const wasDone = prev.status === 'EXECUTED' && prev.payout?.status === 'SUCCESS';
   if (payoutDone && !wasDone) return paid(next, L);
 
+  if (next.local?.status === 'COMPLETED' && prev.local?.status !== 'COMPLETED') {
+    return (
+      `<b>${tl(L, 'Peso payout completed')}</b>\n` +
+      tl(L, '{amount} to {to}. This is Gaian\'s test system, so no real pesos moved.', { amount: `₱${(next.local.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, to: recipient(next) }) +
+      link(next.local.explorerUrl, tl(L, 'View transaction'))
+    );
+  }
+
   if (next.status === 'ALERTED' && prev.status !== 'ALERTED') {
     return (
       `<b>${tl(L, 'Rate alert: {pair} hit {rate}', { pair: next.pair, rate: rate(next, next.executedRate) })}</b>\n` +

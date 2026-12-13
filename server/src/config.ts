@@ -81,7 +81,17 @@ export const config = {
     network: env('FYSTACK_NETWORK', 'STELLAR_TESTNET'),
     assetId: env('FYSTACK_ASSET_ID'),
   },
+
+  // the peso leg of a QR Ph payout, sandbox only
+  gaian: {
+    apiKey: env('GAIAN_API_KEY'),
+    apiSecret: env('GAIAN_API_SECRET'),
+    // a sandbox user that passed their ID check
+    userId: env('GAIAN_USER_ID'),
+  },
 };
+
+export const gaianConfigured = Boolean(config.gaian.apiKey && config.gaian.apiSecret && config.gaian.userId);
 
 export const fystackConfigured = Boolean(
   config.fystack.apiKey && config.fystack.apiSecret && config.fystack.workspaceId && config.fystack.walletId,

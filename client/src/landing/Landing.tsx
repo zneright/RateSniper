@@ -212,7 +212,7 @@ function Hero({
           <div className="mt-10 border-t border-line pt-5">
             <p className="text-[12px] text-faint">{t('Runs on')}</p>
             <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[15px] font-semibold tracking-tight text-muted">
-              {['Stellar', 'Reflector', 'Fystack', 'Cavos'].map((n) => (
+              {['Stellar', 'Reflector', 'Fystack', 'Gaian', 'Cavos'].map((n) => (
                 <li key={n}>{n}</li>
               ))}
             </ul>

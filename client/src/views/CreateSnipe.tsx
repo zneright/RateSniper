@@ -2,13 +2,14 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { getLang, t } from '../i18n';
 import { RateChart } from '../components/RateChart';
 import { Icon } from '../components/Icon';
+import { QrField } from '../components/QrField';
 import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../components/ui';
 import { PageTitle } from './Vault';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { reachOf, reachSentence } from '../lib/reach';
 import { PAIRS, PAIR_BY_ID } from '../lib/pairs';
 import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/format';
-import type { HistoryRange, Pair, RateMap, Recipient, SnipeDraft } from '../lib/types';
+import type { HistoryRange, Pair, QrPayee, RateMap, Recipient, SnipeDraft } from '../lib/types';
 
 const MAX_AMOUNT = 10_000;
 
@@ -23,13 +24,14 @@ interface FormState {
   bank: string;
   accountNumber: string;
   accountName: string;
+  qr: string;
   sendBy: string; // datetime-local, in the user's timezone
   floor: string;
 }
 
 type Errors = Partial<Record<keyof FormState, string>>;
 
-function validate(f: FormState): Errors {
+function validate(f: FormState, byQr: boolean): Errors {
   const e: Errors = {};
   const amount = Number(f.amount);
   const target = Number(f.target);
@@ -56,6 +58,8 @@ function validate(f: FormState): Errors {
 
   if (f.kind === 'stellar') {
     if (!STELLAR_ADDRESS_RE.test(f.address.trim())) e.address = 'Should be a 56-character address starting with G';
+  } else if (byQr) {
+    if (!f.qr) e.qr = 'Add their QR code';
   } else {
     if (f.accountNumber.trim().length < 4) e.accountNumber = 'Enter the account or mobile number';
     if (f.accountName.trim().length < 2) e.accountName = 'Enter the account holder name';
@@ -65,10 +69,13 @@ function validate(f: FormState): Errors {
 
 export function CreateSnipe({
   rates,
+  qrPayouts,
   cantSign,
   onCreate,
 }: {
   rates: RateMap;
+  // the server can pay a QR Ph code through Gaian
+  qrPayouts?: boolean;
   // signed in, but this browser doesn't hold the wallet key
   cantSign?: boolean;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
@@ -83,9 +90,14 @@ export function CreateSnipe({
     bank: PAIR_BY_ID['USD/PHP'].banks[0],
     accountNumber: '',
     accountName: '',
+    qr: '',
     sendBy: '',
     floor: '',
   }));
+  const [payee, setPayee] = useState<QrPayee | null>(null);
+  const [via, setVia] = useState<'qr' | 'account'>('qr');
+  const canQr = Boolean(qrPayouts) && form.pair === 'USD/PHP';
+  const byQr = canQr && via === 'qr' && form.kind === 'bank';
   const [submitted, setSubmitted] = useState(false);
   // 'alert' only messages you when the rate gets there: no amount, recipient or deposit
   const [mode, setMode] = useState<'send' | 'plan' | 'alert'>('send');
@@ -100,12 +112,12 @@ export function CreateSnipe({
   const history = useRateHistory(form.pair, range);
   const reach = useMemo(() => reachOf(history.points, Number(form.target)), [history.points, form.target]);
   const errors = useMemo(() => {
-    const all = validate(form);
+    const all = validate(form, byQr);
     if (mode === 'alert') return all.target ? { target: all.target } : {};
     // a plan's deadline comes from its watch window
     if (mode === 'plan') delete all.sendBy;
     return all;
-  }, [form, mode]);
+  }, [form, mode, byQr]);
   const show = (k: keyof FormState) => (submitted ? errors[k] : undefined);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -143,7 +155,9 @@ export function CreateSnipe({
     const recipient: Recipient =
       form.kind === 'stellar'
         ? { kind: 'stellar', address: form.address.trim() }
-        : {
+        : byQr && payee
+          ? { kind: 'bank', bank: payee.bank, accountNumber: payee.account, accountName: payee.name, qr: form.qr }
+          : {
             kind: 'bank',
             bank: form.bank,
             accountNumber: form.accountNumber.trim(),
@@ -464,6 +478,15 @@ export function CreateSnipe({
                   className="font-mono text-[13px]"
                 />
               </Field>
+            ) : byQr ? (
+              <QrField
+                payee={payee}
+                error={show('qr')}
+                onChange={(qr, to) => {
+                  set('qr', qr);
+                  setPayee(to);
+                }}
+              />
             ) : (
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Bank or wallet" htmlFor="bank">
@@ -495,6 +518,19 @@ export function CreateSnipe({
                   </Field>
                 </div>
               </div>
+            )}
+
+            {form.kind === 'bank' && (
+              <p className="text-xs leading-relaxed text-faint">
+                {byQr
+                  ? t("Gaian pays the pesos in its sandbox, so you can follow a real order but no real pesos move.")
+                  : t('The last step into the account is simulated. The payout itself settles on Stellar testnet.')}{' '}
+                {canQr && (
+                  <button type="button" className="font-medium text-accent hover:underline" onClick={() => setVia(byQr ? 'account' : 'qr')}>
+                    {byQr ? t('Type an account number instead') : t('Use a QR code instead')}
+                  </button>
+                )}
+              </p>
             )}
           </div>
           )}

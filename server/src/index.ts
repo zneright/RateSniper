@@ -5,6 +5,7 @@ import { ensureStore } from './store.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { passkeyRouter } from './routes/passkey.js';
+import { qrRouter } from './routes/qr.js';
 import { ratesRouter } from './routes/rates.js';
 import { receiptsRouter } from './routes/receipts.js';
 import { snipesRouter } from './routes/snipes.js';
@@ -39,6 +40,7 @@ app.use(/^\/api\/snipes\/[^/]+\/(simulate|next-month)$/, rateLimit('demo payout'
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
 app.use('/api/passkey', passkeyRouter);
+app.use('/api/qr', qrRouter);
 app.use('/api/rates', ratesRouter);
 app.use('/api/receipts', receiptsRouter);
 app.use('/api/snipes', snipesRouter);

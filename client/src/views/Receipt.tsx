@@ -7,6 +7,7 @@ import { Button } from '../components/ui';
 import { getReceipt, type PublicReceipt } from '../lib/api';
 import { formatAmount, formatRate } from '../lib/format';
 import { PAIR_BY_ID } from '../lib/pairs';
+import type { LocalPayout } from '../lib/types';
 import { getLang, t } from '../i18n';
 
 const WHY = { target: 'Target rate reached', deadline: 'Send-by date reached', 'stop-loss': 'Stop-loss reached' } as const;
@@ -29,6 +30,14 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
       .then(setR)
       .catch((err) => setError(err instanceof Error ? err.message : t('Could not load this receipt')));
   }, [id]);
+
+  // opened before the pesos are through: keep looking until they are
+  const paying = r?.local?.status === 'PAYING' || r?.local?.status === 'PROCESSING';
+  useEffect(() => {
+    if (!paying) return;
+    const timer = window.setInterval(() => getReceipt(id).then(setR, () => undefined), 4_000);
+    return () => window.clearInterval(timer);
+  }, [id, paying]);
 
   const url = window.location.href;
 
@@ -127,6 +136,7 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
               </a>
             </Row>
           )}
+          {r.local && <PesoRows local={r.local} />}
         </dl>
 
         <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line px-6 py-4">
@@ -155,6 +165,30 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
         </button>
       </p>
     </div>
+  );
+}
+
+function PesoRows({ local: l }: { local: LocalPayout }) {
+  const done = l.status === 'COMPLETED';
+  return (
+    <>
+      <Row label="Peso payout">
+        {done ? (
+          <span className="text-positive">{t('Completed (Gaian sandbox)')}</span>
+        ) : l.status === 'FAILED' ? (
+          <span className="text-warn">{t('Simulated')}</span>
+        ) : (
+          <span className="text-muted">{t('On its way')}</span>
+        )}
+      </Row>
+      {done && l.rate && <Row label="Gaian's rate">₱{formatRate('USD/PHP', l.rate)}</Row>}
+      {done && l.feeUsd !== undefined && <Row label="Gaian's fee, covered by us">${formatAmount(l.feeUsd)}</Row>}
+      {done && l.orderId && (
+        <Row label="Gaian order">
+          <span className="font-mono text-[12px]">{l.orderId.slice(0, 8)}</span>
+        </Row>
+      )}
+    </>
   );
 }
 
