@@ -116,7 +116,7 @@ export function Snipes({
             <p className="text-[15px] font-semibold">{t('Demo mode')}</p>
             <p className="mt-0.5 text-[13px] text-muted">
               {nextUp
-                ? t('Pretends the oracle just printed {pair} {rate} and runs the real payout for the newest watching snipe.', { pair: nextUp.pair, rate: formatRate(nextUp.pair, nextUp.targetRate) })
+                ? t('Pays your newest snipe now, as if {pair} had reached {rate}.', { pair: nextUp.pair, rate: formatRate(nextUp.pair, nextUp.targetRate) })
                 : t('Create a snipe, then trigger it here without waiting for the market to move.')}
             </p>
           </div>

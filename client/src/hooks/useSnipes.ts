@@ -70,7 +70,7 @@ export function useSnipes(
             toast({
               tone: 'ok',
               title: 'Your family was paid',
-              body: t("{amount} through Gaian's sandbox. No real money moved.", { amount: formatLocal(s.pair, s.local.amount) }),
+              body: t("{amount} through Gaian's sandbox.", { amount: formatLocal(s.pair, s.local.amount) }),
               link: s.local.explorerUrl ? { href: s.local.explorerUrl, label: 'View transaction' } : undefined,
             });
           }

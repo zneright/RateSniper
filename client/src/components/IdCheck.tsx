@@ -25,7 +25,7 @@ export function StartCheck({ check, className }: { check: IdCheckState; classNam
           <Spinner className="size-3" /> {t('Waiting for your ID check')}
         </p>
       )}
-      <p className="mt-3 text-xs leading-relaxed text-warn">{t('This is a test check. Pick a test result and use a sample document, never your real ID.')}</p>
+      <p className="mt-3 text-xs leading-relaxed text-warn">{t('Choose Approved and use a sample document, never your real ID.')}</p>
       {check.problem && <p className="mt-2 text-xs text-negative">{check.problem}</p>}
     </div>
   );

@@ -354,7 +354,7 @@ function Converter({ pair, onPair, rate, points, onSnipe, still }: { pair: Pair;
       <button onClick={go} className="mt-5 h-12 w-full rounded-full bg-fg text-[15px] font-semibold text-bg hover:opacity-90 press">
         {t('Set this snipe')}
       </button>
-      <p className="mt-3 text-center text-[12px] text-faint">{t('Log in to set it. Test money is free.')}</p>
+      <p className="mt-3 text-center text-[12px] text-faint">{t('Log in to set it. Funding is free on testnet.')}</p>
     </div>
   );
 }
@@ -537,7 +537,7 @@ function Features() {
       <Container className="py-24" reveal>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="max-w-xl text-[34px] leading-tight font-bold tracking-tight sm:text-[40px]">{t('Built for people who send every month')}</h2>
-          <p className="max-w-sm text-[15px] leading-relaxed text-muted">{t('Everything here works today on Stellar testnet, with free test money.')}</p>
+          <p className="max-w-sm text-[15px] leading-relaxed text-muted">{t('Everything here works today on Stellar testnet.')}</p>
         </div>
         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(([icon, title, body]) => (
@@ -634,7 +634,7 @@ function Footer() {
     <footer className="border-t border-line">
       <Container className="flex flex-wrap items-center justify-between gap-3 py-8 text-[13px] text-faint">
         <span className="flex items-center gap-2.5">
-          <LogoMark className="h-4 w-auto" /> RateSniper · {t('Stellar testnet. Not real money.')}
+          <LogoMark className="h-4 w-auto" /> RateSniper · {t('Built on Stellar testnet')}
         </span>
         <a href={REPO} target="_blank" rel="noreferrer" className="hover:text-fg">
           {t('Source on GitHub')}

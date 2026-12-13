@@ -58,7 +58,7 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
   if (next.local?.status === 'COMPLETED' && prev.local?.status !== 'COMPLETED') {
     return (
       `<b>${tl(L, 'Your family was paid')}</b>\n` +
-      tl(L, "{amount} to {to}. This is Gaian's test system, so no real money moved.", { amount: `${PAIR_INFO[next.pair].prefix}${(next.local.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, to: recipient(next) }) +
+      tl(L, "{amount} to {to}, through Gaian's sandbox.", { amount: `${PAIR_INFO[next.pair].prefix}${(next.local.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, to: recipient(next) }) +
       link(next.local.explorerUrl, tl(L, 'View transaction'))
     );
   }

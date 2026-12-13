@@ -556,7 +556,7 @@ export function CreateSnipe({
             {form.kind === 'bank' && (
               <p className="text-xs leading-relaxed text-faint">
                 {byQr
-                  ? t("Gaian pays them in its sandbox, so you can follow a real order but no real money moves.")
+                  ? t("Gaian pays them in their own currency, through its sandbox.")
                   : t('The last step into the account is simulated. The payout itself settles on Stellar testnet.')}{' '}
                 {canQr && (
                   <button type="button" className="font-medium text-accent hover:underline" onClick={() => setVia(byQr ? 'account' : 'qr')}>

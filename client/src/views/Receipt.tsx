@@ -159,7 +159,6 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
       </section>
 
       <p className="px-2 text-center text-[12px] leading-relaxed text-faint">
-        {r.demo ? `${t('A demo payout on Stellar testnet.')} ` : ''}
         {t('Testnet funds, no real money moved.')}{' '}
         <button type="button" onClick={onOpenApp} className="text-accent hover:underline">
           {t('Try RateSniper')}
