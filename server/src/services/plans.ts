@@ -79,7 +79,7 @@ export async function startNextMonth(planId: string, force = false): Promise<Sni
     createdAt: now.toISOString(),
     idempotencyKey: randomUUID(),
     createdRate: rate && rate.source !== 'fallback' ? rate.value : undefined,
-    deposit: plan.deposit && share ? { ...plan.deposit, amount: share, pendingHash: undefined } : undefined,
+    deposit: plan.deposit && share ? { ...plan.deposit, amount: share, pendingHash: undefined, ...(plan.deposit.escrow && { escrow: { ...plan.deposit.escrow, part: p.cycle } }) } : undefined,
   };
   const started = await claimPlanMonth(plan.id, p.cycle, child, {
     plan: { ...p, cycle: month, startedAt, nextStartAt: addMonths(startedAt, month) },
@@ -129,6 +129,8 @@ export async function cancelPlan(plan: Snipe): Promise<Snipe | undefined> {
       cancelledAt: new Date().toISOString(),
       refundKey: randomUUID(),
       refundXlm: unused.length ? toXlm(unused.reduce((sum, x) => sum + toStroops(x), 0n)) : undefined,
+      // the months that started used the parts before this one
+      ...(now.deposit?.escrow && { deposit: { ...now.deposit, escrow: { ...now.deposit.escrow, part: now.plan?.cycle ?? 0 } } }),
     };
   });
   if (!cancelled) return undefined;

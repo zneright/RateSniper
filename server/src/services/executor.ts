@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { usingDb } from '../db.js';
-import { claimForward, getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
+import { claimForward, getSnipe, listSnipes, markTakenBack, transitionSnipe, updateSnipe } from '../store.js';
 import type { PayoutReceipt, Snipe, TriggerReason } from '../types.js';
+import { TakenBackError } from './escrow.js';
 import { FORWARD_TTL_MS, forwardXlm, isPasskeyWallet, returnXlm } from './passkey.js';
 import { followLocal, inTurn } from './local.js';
 import { executePayout, executeRefund, explorerTx, neverSent, outcomeUnknown, PayoutRejectedError, refreshPendingPayout } from './payout.js';
@@ -100,6 +101,7 @@ async function attempt(snipe: Snipe, resumed: boolean): Promise<Snipe> {
         },
       });
     } catch (err) {
+      if (err instanceof TakenBackError) return (await markTakenBack(snipe.id, 0n, false)) ?? (await getSnipe(snipe.id))!;
       const message = describe(err);
       // time spent asleep or restarting doesn't count
       const age = Math.min(Date.now() - Date.parse(snipe.triggeredAt ?? snipe.createdAt), process.uptime() * 1000);
@@ -148,6 +150,7 @@ export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
     console.log(`[refund] ${snipe.id} ${refund.amount} XLM back to ${snipe.owner} (${refund.txHash ?? refund.reference})`);
     return await settleRefund(snipe, refund);
   } catch (err) {
+    if (err instanceof TakenBackError) return (await markTakenBack(snipe.id, 0n, false)) ?? (await getSnipe(snipe.id))!;
     const message = describe(err);
     console.error(`[refund] ${snipe.id} failed: ${message}`);
     return (await updateSnipe(snipe.id, {
@@ -165,7 +168,7 @@ export async function refundSnipe(snipe: Snipe): Promise<Snipe> {
 async function settleRefund(snipe: Snipe, sent: PayoutReceipt): Promise<Snipe> {
   // a failed snipe keeps the reason it failed
   const clear = { pendingTxHash: undefined, ...(snipe.status === 'CANCELLED' && { error: undefined }) };
-  if (!isPasskeyWallet(snipe.owner)) return (await updateSnipe(snipe.id, { refund: sent, ...clear }))!;
+  if (!isPasskeyWallet(snipe.owner) || sent.destination === snipe.owner) return (await updateSnipe(snipe.id, { refund: sent, ...clear }))!;
   const refund: PayoutReceipt = { ...sent, status: 'PENDING', destination: snipe.owner, relayTxHash: sent.txHash, txHash: undefined, explorerUrl: undefined };
   const saved = (await updateSnipe(snipe.id, { refund, ...clear }))!;
   return sent.txHash ? forwardRefund(saved) : saved;

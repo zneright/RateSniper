@@ -10,8 +10,9 @@ import {
 } from '@stellar/stellar-sdk';
 import { config } from '../config.js';
 import type { Deposit, Snipe } from '../types.js';
-import { depositCall, FORWARD_TTL_MS, isPasskeyWallet, passkeyBalance, PasskeyError, submitPasskeyTransfer } from './passkey.js';
-import { activeProvider, fystackVaultAddress } from './payout.js';
+import { callOf, depositCall, FORWARD_TTL_MS, isPasskeyWallet, passkeyBalance, PasskeyError, rpc, submitPasskeyEscrow, submitPasskeyTransfer } from './passkey.js';
+import { depositOp, escrowContract, escrowOwed, newEscrow } from './escrow.js';
+import { activeProvider, fystackSpendable, fystackVaultAddress } from './payout.js';
 import { getRate } from './reflector.js';
 import { describe, treasuryAddress, txSucceeded } from './treasury.js';
 
@@ -23,6 +24,8 @@ const SENDER_BUFFER_XLM = 1.5;
 
 // how long a signed payment can still land, plus some slack
 const PAYMENT_TTL_SEC = 180;
+// what a contract call may cost the sender, in stroops. A deposit is about 0.05 XLM
+const MAX_CALL_FEE = 5_000_000;
 const PAYMENT_DEAD_MS = (PAYMENT_TTL_SEC + 30) * 1000;
 
 export class DepositError extends Error {}
@@ -37,15 +40,35 @@ export async function vaultAddress() {
 export async function planDeposit(id: string, usdc: number): Promise<Deposit> {
   const xlm = await getRate('XLM/USD');
   if (xlm.source === 'fallback') throw new DepositError('XLM price is unavailable right now, try again in a minute');
+  const amount = (usdc / xlm.value).toFixed(7);
+  const vault = await vaultAddress();
+  const contract = await holder(vault, Number(amount));
   return {
     asset: 'XLM',
-    amount: (usdc / xlm.value).toFixed(7),
+    amount,
     xlmUsd: xlm.value,
-    destination: await vaultAddress(),
+    destination: contract ?? vault,
+    ...(contract && { escrow: newEscrow(contract, id) }),
     rail: activeProvider(),
     // long enough that no two snipes share one, so a payment can only ever count once
     memo: `RS ${id.replaceAll('-', '').slice(0, 24)}`,
   };
+}
+
+// The escrow contract if this deposit should go there. Fystack doesn't count money a contract sends
+// it, so it pays from what it already knows about: past that, deposits go to its wallet directly.
+async function holder(vault: string, xlm: number): Promise<string | null> {
+  if (!config.escrowContract || activeProvider() !== 'fystack' || config.fystack.asset.toUpperCase() !== 'XLM') return null;
+  const contract = await escrowContract(vault);
+  if (!contract) return null;
+  try {
+    const [has, owed] = await Promise.all([fystackSpendable(), escrowOwed()]);
+    if (has >= owed + xlm) return contract;
+    console.warn(`[escrow] Fystack counts ${has} XLM and owes ${owed}, so this deposit goes to the vault. Send it some test XLM.`);
+  } catch (err) {
+    console.warn('[escrow] no balance from Fystack, so this deposit goes to the vault:', describe(err));
+  }
+  return null;
 }
 
 const notEnough = (d: Deposit, xlm: number) =>
@@ -53,7 +76,7 @@ const notEnough = (d: Deposit, xlm: number) =>
 
 // What the owner's wallet has to sign: a payment to the vault for a Cavos wallet,
 // a token transfer for a passkey wallet.
-export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { call: ReturnType<typeof depositCall> }> {
+export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { call: ReturnType<typeof depositCall> & { escrowId?: string } }> {
   const d = snipe.deposit;
   if (!d) throw new DepositError('This snipe has no deposit to make');
   if (await earlierDeposit(snipe)) throw new DepositError('Your deposit already arrived. It shows up here in a minute.');
@@ -61,7 +84,8 @@ export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { ca
   if (isPasskeyWallet(snipe.owner)) {
     const xlm = await passkeyBalance(snipe.owner);
     if (xlm < Number(d.amount)) throw notEnough(d, xlm);
-    return { call: depositCall(snipe.owner, d.destination, d.amount) };
+    const call = depositCall(snipe.owner, d.destination, d.amount);
+    return { call: d.escrow ? { ...call, contract: d.escrow.contract, escrowId: d.escrow.id } : call };
   }
 
   let account: Horizon.AccountResponse;
@@ -76,6 +100,15 @@ export async function buildDeposit(snipe: Snipe): Promise<{ xdr: string } | { ca
   const xlm = Number(account.balances.find((b) => b.asset_type === 'native')?.balance ?? 0);
   if (xlm < Number(d.amount) + SENDER_BUFFER_XLM) {
     throw notEnough(d, xlm);
+  }
+
+  if (d.escrow) {
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET }).addOperation(depositOp(snipe.owner, d.escrow, d.amount)).setTimeout(PAYMENT_TTL_SEC).build();
+    const ready = await rpc.prepareTransaction(tx).catch((err) => {
+      console.warn(`[escrow] ${snipe.id} deposit can't be prepared: ${describe(err)}`);
+      throw new DepositError("The deposit couldn't be prepared, try again in a minute");
+    });
+    return { xdr: ready.toXDR() };
   }
 
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
@@ -105,16 +138,14 @@ function checkSigned(snipe: Snipe, signedXdr: string): Transaction {
 
   const op = tx.operations[0];
   const expires = Number(tx.timeBounds?.maxTime ?? 0);
+  const asked = d.escrow
+    ? op.type === 'invokeHostFunction' && op.func.toXDR('base64') === callOf(depositOp(snipe.owner, d.escrow, d.amount)) && Number(tx.fee) <= MAX_CALL_FEE
+    : op.type === 'payment' && op.destination === d.destination && op.asset.isNative() && Number(op.amount) === Number(d.amount) && tx.memo.type === 'text' && memoText(tx) === d.memo;
   const ok =
     tx.source === snipe.owner &&
     tx.operations.length === 1 &&
-    op.type === 'payment' &&
+    asked &&
     (!op.source || op.source === snipe.owner) &&
-    op.destination === d.destination &&
-    op.asset.isNative() &&
-    Number(op.amount) === Number(d.amount) &&
-    tx.memo.type === 'text' &&
-    memoText(tx) === d.memo &&
     // one that never expires could land long after we stopped looking for it
     expires > 0 &&
     expires <= Date.now() / 1000 + PAYMENT_TTL_SEC + 60 &&
@@ -173,7 +204,11 @@ async function submitPasskeyDeposit(snipe: Snipe, signedXdr: string, onSubmittin
   const landed = await earlierDeposit(snipe);
   if (landed) return confirmed(d, landed);
   try {
-    return confirmed(d, await submitPasskeyTransfer(signedXdr, snipe.owner, d.destination, d.amount, onSubmitting));
+    const { escrow } = d;
+    const hash = escrow
+      ? await submitPasskeyEscrow(signedXdr, (auth) => depositOp(snipe.owner, escrow, d.amount, auth), { from: snipe.owner, contract: escrow.contract, xlm: d.amount }, onSubmitting)
+      : await submitPasskeyTransfer(signedXdr, snipe.owner, d.destination, d.amount, onSubmitting);
+    return confirmed(d, hash);
   } catch (err) {
     throw err instanceof PasskeyError ? new DepositError(err.message) : err;
   }

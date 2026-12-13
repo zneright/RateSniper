@@ -46,11 +46,21 @@ export interface PayoutReceipt {
   note?: string;
 }
 
+// where a deposit sits in the escrow contract
+export interface EscrowRef {
+  contract: string;
+  id: string;
+  part: number;
+  sent?: { kind: 'release' | 'refund'; hash: string; at: string };
+  released?: string;
+}
+
 export interface Deposit {
   asset: 'XLM';
   amount: string;
   xlmUsd: number;
   destination: string;
+  escrow?: EscrowRef;
   rail: 'fystack' | 'stellar-testnet';
   memo: string;
   pendingHash?: string;

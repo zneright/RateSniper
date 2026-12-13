@@ -106,9 +106,14 @@ export interface DepositCall {
   from: string;
   to: string;
   amount: string; // stroops
+  // set when the deposit goes into the escrow contract instead
+  escrowId?: string;
 }
 // a Google or email wallet also answers with its passkey, for this snipe only
 export type DepositRequest = ({ xdr: string } | { call: DepositCall }) & { confirm?: { keyId: string; challenge: string } | null };
+// tells the server to look at the contract again
+export const reportTakenBack = (id: string) => api<Snipe>(`/api/snipes/${id}/taken-back`, { method: 'POST', timeoutMs: 30_000 });
+
 export const getDeposit = (id: string) => api<DepositRequest>(`/api/snipes/${id}/deposit`);
 
 // Horizon can take a few seconds to confirm

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ensureDb, readDoc, transaction, updateDoc, usingDb } from './db.js';
 import { fromStored, needsSealing, seal, sealing, toStored, unseal } from './seal.js';
-import type { LocalPayout, Snipe } from './types.js';
+import type { EscrowRef, LocalPayout, PayoutReceipt, Snipe } from './types.js';
 
 const file = config.snipesFile;
 
@@ -175,6 +175,50 @@ export function releaseDeposit(id: string, hash: string): Promise<Snipe | undefi
 // Saves the hash of a refund's second transfer, unless another server got there first.
 export function claimForward(id: string, previous: string | undefined, hash: string): Promise<Snipe | undefined> {
   return change(id, (s) => s.refund?.status === 'PENDING' && s.forwardTxHash === previous, { forwardTxHash: hash, forwardAt: new Date().toISOString() });
+}
+
+const withEscrow = (s: Snipe, patch: Partial<EscrowRef>): Patch => ({ deposit: { ...s.deposit!, escrow: { ...s.deposit!.escrow!, ...patch } } });
+
+// Saves a move out of the escrow contract before it's sent, unless another server got there first.
+export function claimEscrowMove(id: string, previous: string | undefined, sent: NonNullable<EscrowRef['sent']>): Promise<Snipe | undefined> {
+  const free = (s: Snipe) => Boolean(s.deposit?.escrow) && !s.deposit!.escrow!.released && !s.refund && s.deposit!.escrow!.sent?.hash === previous;
+  return change(id, free, (s) => withEscrow(s, { sent }));
+}
+
+export function markReleased(id: string, hash: string): Promise<Snipe | undefined> {
+  return change(id, (s) => Boolean(s.deposit?.escrow), (s) => withEscrow(s, { released: hash }));
+}
+
+const STROOPS = 10_000_000;
+const ownShare = (s: Snipe) => (s.kind === 'plan' && s.plan?.shares ? s.plan.shares.slice(s.plan.cycle) : [s.deposit!.amount]).reduce((sum, x) => sum + BigInt(Math.round(Number(x) * STROOPS)), 0n);
+
+// `left` is what the contract still holds for this sender. Less than this snipe's own share, with
+// no move of ours under way, means they took it out themselves. Checked on the locked row.
+export function markTakenBack(id: string, left: bigint, unsent = true): Promise<Snipe | undefined> {
+  const gone = (s: Snipe) =>
+    Boolean(s.deposit?.escrow && s.deposit.txHash && !s.deposit.escrow.released && !s.refund) && (!unsent || !s.deposit!.escrow!.sent) && ownShare(s) > 0n && left < ownShare(s);
+  return change(id, gone, (s) => {
+    const share = ownShare(s);
+    const amount = `${share / 10_000_000n}.${(share % 10_000_000n).toString().padStart(7, '0')}`;
+    const refund: PayoutReceipt = {
+      provider: 'stellar-testnet',
+      status: 'SUCCESS',
+      idempotencyKey: s.idempotencyKey,
+      reference: 'taken-back',
+      asset: 'XLM',
+      amount,
+      destination: s.owner,
+      note: 'You took this deposit back yourself',
+    };
+    return {
+      status: s.status === 'FAILED' ? 'FAILED' : 'CANCELLED',
+      cancelledAt: s.cancelledAt ?? new Date().toISOString(),
+      refundXlm: s.kind === 'plan' ? amount : undefined,
+      pendingTxHash: undefined,
+      error: s.status === 'FAILED' ? s.error : undefined,
+      refund,
+    };
+  });
 }
 
 // Moves the local payout along, unless it's finished or another server already sent a different

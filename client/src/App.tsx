@@ -123,8 +123,8 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
   // the first login: details, then the ID check, which can be skipped
   const [verifying, setVerifying] = useState(false);
   const welcome = profile.account && !profile.account.profile ? 'details' : verifying ? 'id' : null;
-  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate, profile.approve);
-  const { snipes, create, simulate, cancel, fund, edit, nextMonth, pending } = snipeState;
+  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate, profile.approve, wallet.takeBack);
+  const { snipes, create, simulate, cancel, takeBack, fund, edit, nextMonth, pending } = snipeState;
 
   // a deposit or refund just landed, so don't wait for the next balance poll
   const moved = snipes.map((s) => `${s.deposit?.txHash ?? ''}${s.refund?.txHash ?? ''}`).join();
@@ -190,6 +190,9 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}
             onCancel={cancel}
+            onTakeBack={takeBack}
+            owner={wallet.address}
+            withdraw={wallet.takeBack}
             onFund={fund}
             onNewSnipe={() => go('new')}
           />

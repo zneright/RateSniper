@@ -633,7 +633,7 @@ export function CreateSnipe({
                 ? t('Checked against the oracle every minute. You get a Telegram message (connect it on Home) and a notice here. No deposit, nothing sent.')
                 : mode === 'plan'
                 ? t("One deposit covers all {n} months. Month 1 starts as soon as it lands, then one a month. Cancelling refunds the months that haven't started.", { n: months })
-                : t('Your wallet signs one payment into the vault. The snipe goes live once it lands, and cancelling sends it back.')}
+                : t('Your wallet signs one deposit. The snipe goes live once it lands, and cancelling sends it back.')}
             </p>
           </div>
         </Card>

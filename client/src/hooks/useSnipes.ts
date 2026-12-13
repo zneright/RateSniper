@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { useToast } from '../components/Toast';
-import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit, type WalletProof } from '../lib/api';
+import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, reportTakenBack, submitDeposit, type WalletProof } from '../lib/api';
+import { saveEscrows } from '../lib/escrow';
 import { answerWithPasskey } from '../lib/passkey';
+import { explorerTxUrl } from '../lib/stellar';
 import { walletErrorText } from '../lib/walletErrors';
 import { formatLocal, formatRate, formatSavings, localPending, savingsOf } from '../lib/format';
-import type { Snipe, SnipeDraft } from '../lib/types';
+import type { EscrowRef, Snipe, SnipeDraft } from '../lib/types';
 
 const PROVIDER = { fystack: 'Fystack', 'stellar-testnet': 'the testnet treasury' } as const;
 
@@ -39,6 +41,7 @@ export function useSnipes(
   signDeposit?: (d: DepositRequest) => Promise<string>,
   gate: SnipeGate = { ready: true, message: null },
   approve?: () => Promise<WalletProof>,
+  withdraw?: (e: EscrowRef) => Promise<string>,
   intervalMs = 10_000,
 ) {
   const toast = useToast();
@@ -129,6 +132,7 @@ export function useSnipes(
       if (ownerRef.current !== forOwner) return;
       announce(rows);
       setSnipes(rows);
+      saveEscrows(forOwner, rows);
       setError(null);
     } catch (err) {
       if (ownerRef.current === forOwner) setError(err instanceof Error ? err.message : 'Could not load snipes');
@@ -183,7 +187,7 @@ export function useSnipes(
         toast({
           tone: 'ok',
           title: 'Deposit confirmed, snipe is live',
-          body: t('{amount} is in the vault. Watching {pair} for {rate}.', { amount: xlm(live.deposit!.amount), pair: live.pair, rate: formatRate(live.pair, live.targetRate) }),
+          body: t(live.deposit!.escrow ? 'The smart contract holds {amount}. Watching {pair} for {rate}.' : '{amount} is in the vault. Watching {pair} for {rate}.', { amount: xlm(live.deposit!.amount), pair: live.pair, rate: formatRate(live.pair, live.targetRate) }),
           link: live.deposit?.explorerUrl ? { href: live.deposit.explorerUrl, label: 'View deposit' } : undefined,
         });
       } catch (err) {
@@ -291,5 +295,26 @@ export function useSnipes(
     [toast, refresh],
   );
 
-  return { snipes, edit, nextMonth, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
+  // straight from the contract to the wallet; the server only hears about it afterwards
+  const takeBack = useCallback(
+    async (id: string) => {
+      const s = snipes.find((x) => x.id === id);
+      if (!s?.deposit?.escrow || !withdraw) return;
+      setPending(id);
+      try {
+        const hash = await withdraw(s.deposit.escrow);
+        toast({ tone: 'ok', title: 'You took it back', body: t('The smart contract sent the money to your wallet.'), link: { href: explorerTxUrl(hash), label: 'View transaction' } });
+        const updated = await reportTakenBack(id).catch(() => null);
+        if (updated) upsert(updated);
+      } catch (err) {
+        toast({ tone: 'error', title: "Couldn't take it back", body: errText(err) });
+      } finally {
+        setPending(null);
+        refresh();
+      }
+    },
+    [snipes, withdraw, toast, refresh],
+  );
+
+  return { snipes, takeBack, edit, nextMonth, loading, error, retry: gate.ready ? refresh : gate.retry, create, fund, simulate, cancel, pending, refresh };
 }

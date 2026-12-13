@@ -90,6 +90,9 @@ export const config = {
     depositWindowMin: Number(env('DEPOSIT_WINDOW_MIN', '30')),
   },
 
+  // Smart contract that holds new deposits until the rate arrives. Empty = the vault holds them
+  escrowContract: env('ESCROW_CONTRACT_ID'),
+
   fystack: {
     apiKey: env('FYSTACK_API_KEY'),
     apiSecret: env('FYSTACK_API_SECRET'),

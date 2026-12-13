@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { config } from './config.js';
 import { confirmed } from './services/deposit.js';
 import { executeSnipe, failSnipe, followRefund, isAbandoned, owesRefund, refundSnipe, resumeStuckSnipes, SnipeStateError } from './services/executor.js';
+import { holdsEscrow, syncTakenBack } from './services/escrow.js';
 import { settleLocals } from './services/local.js';
 import { PayoutRejectedError, refreshPendingPayout } from './services/payout.js';
 import { getRates } from './services/reflector.js';
@@ -130,6 +131,13 @@ async function settleRefunds() {
   }
 }
 
+// Senders can empty the escrow contract without us. Looked up every ten checks, since a payout
+// finds out by itself.
+async function findTakenBack() {
+  if (workerState.ticks % 10 !== 0) return;
+  await syncTakenBack((await listSnipes()).filter(holdsEscrow)).catch((err) => console.warn('[escrow] check failed, will retry:', (err as Error).message));
+}
+
 let ticking = false;
 
 export async function tick() {
@@ -141,6 +149,7 @@ export async function tick() {
     await resumeStuckSnipes();
     await reconcileDeposits();
     await finishCancelledPlans();
+    await findTakenBack();
     await checkSnipes();
     await runPlans();
     await settlePending();

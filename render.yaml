@@ -35,6 +35,9 @@ services:
         sync: false
       - key: SETTLEMENT_ADDRESS
         sync: false
+      # smart contract that holds deposits; empty = the Fystack wallet does
+      - key: ESCROW_CONTRACT_ID
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: FYSTACK_API_KEY

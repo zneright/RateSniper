@@ -78,11 +78,23 @@ export interface LocalPayout {
 // The user's own funds, sent from their wallet to the vault before the snipe goes live.
 export type TriggerReason = 'target' | 'deadline' | 'stop-loss';
 
+// Where a deposit sits in the escrow contract.
+export interface EscrowRef {
+  contract: string;
+  id: string; // 32 bytes as hex. A plan's months share one
+  part: number; // which release or refund this is: 0, or the month of a plan
+  // our last transaction moving it out, saved before it's sent
+  sent?: { kind: 'release' | 'refund'; hash: string; at: string };
+  // set once it reached Fystack, so from here on it's handled like any deposit in the vault
+  released?: string;
+}
+
 export interface Deposit {
   asset: 'XLM';
   amount: string; // 7 decimals, exactly what the signed payment must carry
   xlmUsd: number; // Reflector price used to size it
-  destination: string; // the vault
+  destination: string; // the vault, or the escrow contract
+  escrow?: EscrowRef;
   rail: PayoutProviderName; // which vault holds it, so a refund comes from the same place
   memo: string;
   // hash of a signed deposit we've submitted but not seen confirmed yet

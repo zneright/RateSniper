@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { vaultAddress } from '../services/deposit.js';
+import { escrowContract } from '../services/escrow.js';
+import { relayAddress } from '../services/passkey.js';
 import { payoutInfo } from '../services/payout.js';
 import { config } from '../config.js';
 import { storageKind } from '../db.js';
@@ -13,6 +15,7 @@ export const healthRouter = Router();
 healthRouter.get('/', async (_req, res, next) => {
   try {
     const snipes = await listSnipes();
+    const vault = await vaultAddress().catch(() => null);
     res.json({
       ok: true,
       network: 'testnet',
@@ -26,7 +29,7 @@ healthRouter.get('/', async (_req, res, next) => {
       },
       // the text can name internal hosts, so it stays in the server log
       worker: { ...workerState, lastError: workerState.lastError && 'see the server log' },
-      payout: { ...(await payoutInfo()), vault: await vaultAddress().catch(() => null) },
+      payout: { ...(await payoutInfo()), vault, escrow: vault && (await escrowContract(vault)), operator: await relayAddress().catch(() => null) },
     });
   } catch (err) {
     next(err);

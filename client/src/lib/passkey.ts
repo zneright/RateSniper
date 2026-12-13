@@ -1,13 +1,15 @@
+import { Address, nativeToScVal } from '@stellar/stellar-sdk';
+import { AssembledTransaction } from '@stellar/stellar-sdk/contract';
 import { ApiError, createPasskeyWallet, endSession, passkeyChallenge, passkeyToken, type DepositCall, type PasskeyAnswer } from './api';
 import { clearSession, onSessionChange, saveSession, sessionFor } from './session';
 
 // Passkey wallets: a Stellar smart contract that only obeys the passkey on your device.
-// Passkey Kit and the Stellar SDK are big, so they load when someone actually uses one.
+// Passkey Kit is big, so it loads when someone actually uses one.
 
 const KEY = 'rs:passkey';
 const EVENT = 'rs:passkey';
-const RPC_URL = 'https://soroban-testnet.stellar.org';
-const PASSPHRASE = 'Test SDF Network ; September 2015';
+export const RPC_URL = 'https://soroban-testnet.stellar.org';
+export const PASSPHRASE = 'Test SDF Network ; September 2015';
 const WALLET_WASM = '97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e';
 
 export interface PasskeyWallet {
@@ -52,7 +54,7 @@ export function onPasskeyChange(fn: () => void) {
   };
 }
 
-async function openKit() {
+export async function openKit() {
   const [{ PasskeyKit, PasskeyClient, SACClient }, { MemoryStorage }] = await Promise.all([import('passkey-kit'), import('passkey-kit/storage')]);
   const kit = new PasskeyKit({
     rpcUrl: RPC_URL,
@@ -118,7 +120,7 @@ export async function signInWithPasskey(): Promise<void> {
   remember({ keyId: answer.keyId, address: session.account });
 }
 
-// Signs one token transfer out of the wallet. The server checks it and pays the network fee.
+// Signs one deposit out of the wallet. The server checks it and pays the network fee.
 export async function signPasskeyTransfer(call: DepositCall): Promise<string> {
   const wallet = currentPasskey();
   if (!wallet || wallet.address !== call.from) throw new ApiError('Sign in with your passkey again to deposit', 401);
@@ -126,9 +128,22 @@ export async function signPasskeyTransfer(call: DepositCall): Promise<string> {
   // the server matched this address to the passkey when it signed in
   kit.wallet = new PasskeyClient({ contractId: wallet.address, rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE });
   kit.keyId = wallet.keyId;
-  const token = new SACClient({ rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE }).getSACClient(call.contract);
-  const tx = await token.transfer({ from: call.from, to: call.to, amount: BigInt(call.amount) });
-  await kit.sign(tx);
+  let tx;
+  if (call.escrowId) {
+    const id = Uint8Array.from(call.escrowId.match(/../g)!, (h) => parseInt(h, 16));
+    tx = await AssembledTransaction.build({
+      contractId: call.contract,
+      method: 'deposit',
+      args: [new Address(call.from).toScVal(), nativeToScVal(id, { type: 'bytes' }), nativeToScVal(BigInt(call.amount), { type: 'i128' })],
+      rpcUrl: RPC_URL,
+      networkPassphrase: PASSPHRASE,
+      parseResultXdr: () => null,
+    });
+    await kit.sign(tx);
+  } else {
+    tx = await new SACClient({ rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE }).getSACClient(call.contract).transfer({ from: call.from, to: call.to, amount: BigInt(call.amount) });
+    await kit.sign(tx);
+  }
   if (!tx.built) throw new Error('The deposit could not be prepared');
   return tx.built.toXDR();
 }

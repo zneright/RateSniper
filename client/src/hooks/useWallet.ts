@@ -5,7 +5,9 @@ import { clearSession } from '../lib/session';
 import { walletErrorText } from '../lib/walletErrors';
 import { authChallenge, endSession, type DepositRequest, type WalletProof } from '../lib/api';
 import { answerWithPasskey, signPasskeyTransfer } from '../lib/passkey';
+import { withdraw } from '../lib/escrow';
 import { USDC_ISSUER } from '../lib/stellar';
+import type { EscrowRef } from '../lib/types';
 import { usePasskey } from './usePasskey';
 
 export const CAVOS_APP_ID = import.meta.env.VITE_CAVOS_APP_ID ?? '';
@@ -45,6 +47,8 @@ export function useWallet() {
   );
 
   const signDeposit = useCallback((d: DepositRequest) => ('call' in d ? signPasskeyTransfer(d.call) : signXdr(d.xdr)), [signXdr]);
+
+  const takeBack = useCallback((e: EscrowRef) => withdraw(address!, e, signXdr), [address, signXdr]);
 
   // a login alone can't change who gets paid, the wallet has to sign for it
   const approve = useCallback(async (): Promise<WalletProof> => {
@@ -116,6 +120,7 @@ export function useWallet() {
     addUsdcTrustline,
     signXdr,
     signDeposit,
+    takeBack,
     approve,
     trustlinePending,
   };

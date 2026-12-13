@@ -12,11 +12,11 @@ import { authSeed, derivedSeed, describe, settlementKey, txSucceeded } from './t
 
 // the audited wallet build Passkey Kit 0.20 ships for testnet
 const WALLET_WASM = '97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e';
-const XLM_CONTRACT = Asset.native().contractId(Networks.TESTNET);
+export const XLM_CONTRACT = Asset.native().contractId(Networks.TESTNET);
 const TX_TTL_SEC = 60;
 const CHALLENGE_TTL_MS = 5 * 60_000;
 
-const rpc = new Rpc.Server(config.reflector.rpcUrl);
+export const rpc = new Rpc.Server(config.reflector.rpcUrl);
 const horizon = new Horizon.Server(config.payout.horizonUrl);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest();
@@ -61,7 +61,7 @@ interface Submitted {
 }
 
 // `beforeSend` gets the hash first, so a crash after sending can still be followed up
-function submit(op: xdr.Operation, beforeSend?: (hash: string) => Promise<void>, from: () => Promise<Keypair> = relayKey): Promise<Submitted> {
+export function submit(op: xdr.Operation, beforeSend?: (hash: string) => Promise<void>, from: () => Promise<Keypair> = relayKey): Promise<Submitted> {
   const run = queue.then(async () => {
     const key = await from();
     const tx = new TransactionBuilder(await rpc.getAccount(key.publicKey()), { fee: '10000', networkPassphrase: Networks.TESTNET })
@@ -106,7 +106,8 @@ const editWallets = <R>(change: (w: Wallets) => R) => updateDoc<Wallets, R>('pas
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64url');
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
-function onlyCall(signedXdr: string) {
+// `inner` is the one call the signed one may make on the wallet's behalf
+function onlyCall(signedXdr: string, inner?: xdr.Operation) {
   try {
     const tx = TransactionBuilder.fromXDR(signedXdr, Networks.TESTNET);
     if ('innerTransaction' in tx || tx.operations.length !== 1) throw new Error('shape');
@@ -115,7 +116,9 @@ function onlyCall(signedXdr: string) {
     const auth = op.auth ?? [];
     // a source-account entry would borrow the relay's own authority
     if (auth.length !== 1 || auth[0].credentials.type === 'sorobanCredentialsSourceAccount') throw new Error('auth');
-    if (auth[0].rootInvocation.subInvocations.length) throw new Error('nested');
+    const nested = auth[0].rootInvocation.subInvocations;
+    if (nested.length !== (inner ? 1 : 0)) throw new Error('nested');
+    if (inner && (nested[0].subInvocations.length || argsOf(nested[0].function) !== argsOf(hostFunctionOf(inner)))) throw new Error('nested');
     return { func: op.func, auth };
   } catch {
     throw new PasskeyError("That isn't a valid passkey transaction");
@@ -254,7 +257,7 @@ export async function checkPasskey(body: unknown, keyFor: (keyId: string) => Pro
 
 // ---- money ----
 
-const toStroops = (xlm: string) => {
+export const toStroops = (xlm: string) => {
   const [whole, frac = ''] = xlm.split('.');
   return BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, '0').slice(0, 7));
 };
@@ -267,10 +270,17 @@ const transferOp = (from: string, to: string, xlm: string, auth?: xdr.SorobanAut
     auth,
   });
 
-const callOf = (op: xdr.Operation) => {
-  const { body } = op;
+const hostFunctionOf = ({ body }: xdr.Operation) => {
   if (body.type !== 'invokeHostFunction') throw new Error('not a contract call');
-  return body.invokeHostFunctionOp.hostFunction.toXDR('base64');
+  return body.invokeHostFunctionOp.hostFunction;
+};
+export const callOf = (op: xdr.Operation) => hostFunctionOf(op).toXDR('base64');
+
+// which contract, function and arguments, however the call is wrapped
+const argsOf = (f: xdr.HostFunction | xdr.SorobanAuthorizedFunction) => {
+  if (f.type === 'hostFunctionTypeInvokeContract') return f.invokeContract.toXDR('base64');
+  if (f.type === 'sorobanAuthorizedFunctionTypeContractFn') return f.contractFn.toXDR('base64');
+  throw new Error('not a contract call');
 };
 
 export async function passkeyBalance(address: string): Promise<number> {
@@ -284,7 +294,21 @@ export const depositCall = (from: string, to: string, xlm: string) => ({ contrac
 // Submits a signed deposit, but only if it's exactly this transfer and nothing else.
 export async function submitPasskeyTransfer(signedXdr: string, from: string, to: string, xlm: string, beforeSend: (hash: string) => Promise<void>) {
   const { func, auth } = onlyCall(signedXdr);
-  const op = transferOp(from, to, xlm, auth);
+  return submitSigned(func, transferOp(from, to, xlm, auth), beforeSend);
+}
+
+// The same for a deposit into the escrow contract, which makes that transfer itself.
+export async function submitPasskeyEscrow(
+  signedXdr: string,
+  build: (auth?: xdr.SorobanAuthorizationEntry[]) => xdr.Operation,
+  t: { from: string; contract: string; xlm: string },
+  beforeSend: (hash: string) => Promise<void>,
+) {
+  const { func, auth } = onlyCall(signedXdr, transferOp(t.from, t.contract, t.xlm));
+  return submitSigned(func, build(auth), beforeSend);
+}
+
+async function submitSigned(func: xdr.HostFunction, op: xdr.Operation, beforeSend: (hash: string) => Promise<void>) {
   if (func.toXDR('base64') !== callOf(op)) throw new PasskeyError("The signed transaction doesn't match this snipe's deposit");
   let sentHash: string | undefined;
   try {

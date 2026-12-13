@@ -1,6 +1,7 @@
 import { formatAmount, formatDateTime, formatRate } from '../lib/format';
 import { t } from '../i18n';
 import type { Snipe } from '../lib/types';
+import { EscrowLine } from './Escrow';
 import { Icon } from './Icon';
 import { Button, StatusBadge } from './ui';
 
@@ -13,6 +14,7 @@ export function PlanCard({
   onFund,
   onNextMonth,
   onCancel,
+  onTakeBack,
 }: {
   plan: Snipe;
   months: Snipe[]; // this plan's monthly snipes
@@ -20,6 +22,7 @@ export function PlanCard({
   onFund: (id: string) => Promise<void>;
   onNextMonth?: (id: string) => Promise<void>; // demo only
   onCancel: (id: string) => Promise<void>;
+  onTakeBack: (id: string) => Promise<void>;
 }) {
   const p = plan.plan!;
   const running = months.find((m) => LIVE.has(m.status));
@@ -77,6 +80,7 @@ export function PlanCard({
                     ? t('{paid} of {n} paid. Month {m} starts {when}.', { paid, n: p.months, m: p.cycle + 1, when: p.nextStartAt ? formatDateTime(p.nextStartAt) : t('soon') })
                     : t('{paid} of {n} paid, wrapping up', { paid, n: p.months })}
         </p>
+        <EscrowLine snipe={plan} disabled={busy} onTakeBack={onTakeBack} />
         {(plan.status === 'AWAITING_DEPOSIT' || active) && (
           <div className="flex gap-2">
             {plan.status === 'AWAITING_DEPOSIT' ? (

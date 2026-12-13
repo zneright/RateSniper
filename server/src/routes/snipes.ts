@@ -8,6 +8,7 @@ import { confirmed, depositChallenge, missingPasskey, PASSKEY_FIRST } from '../s
 import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
+import { syncTakenBack } from '../services/escrow.js';
 import { checkQr } from '../services/gaian.js';
 import { IdentityError, senderFor } from '../services/identity.js';
 import { profileOf } from '../services/profile.js';
@@ -373,6 +374,21 @@ snipesRouter.post('/:id/simulate', demoOnly, async (req, res, next) => {
       res.status(409).json({ error: err.message });
       return;
     }
+    next(err);
+  }
+});
+
+// The sender emptied the escrow contract themselves. We look for ourselves rather than take their word.
+snipesRouter.post('/:id/taken-back', async (req, res, next) => {
+  try {
+    const snipe = await getSnipe(req.params.id);
+    if (!snipe) return void res.status(404).json({ error: 'Snipe not found' });
+    if (!(await canActFor(req, snipe.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    // a plan's months share one deposit
+    const e = snipe.deposit?.escrow;
+    if (e) await syncTakenBack((await listSnipes()).filter((s) => s.owner === snipe.owner && s.deposit?.escrow?.id === e.id));
+    res.json(await getSnipe(snipe.id));
+  } catch (err) {
     next(err);
   }
 });

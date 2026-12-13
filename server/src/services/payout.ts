@@ -1,6 +1,7 @@
 import { config, fystackConfigured, gaianConfigured } from '../config.js';
 import type { PayoutProviderName, PayoutReceipt, Snipe } from '../types.js';
 import { getRate } from './reflector.js';
+import { moveOut } from './escrow.js';
 import { isPasskeyWallet, relayAddress } from './passkey.js';
 import { maskAccount } from './qr.js';
 import { describe, sendPayment, settlementAddress, settlementKey, treasuryInfo, txSucceeded } from './treasury.js';
@@ -115,26 +116,40 @@ const FYSTACK_API = {
   production: 'https://api.fystack.io/api/v1',
 };
 
+// Reads that the SDK doesn't have for Stellar yet.
+async function fystackGet(path: string) {
+  const { computeHMAC } = await import('@fystack/sdk');
+  const { apiKey, apiSecret, environment } = config.fystack;
+  const url = `${FYSTACK_API[environment]}${path}`;
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const sign = btoa(await computeHMAC(apiSecret, { method: 'GET', path: new URL(url).pathname, timestamp, body: '' }));
+  const res = await fetch(url, { headers: { 'ACCESS-API-KEY': apiKey, 'ACCESS-TIMESTAMP': timestamp, 'ACCESS-SIGN': sign }, signal: AbortSignal.timeout(10_000) });
+  const body = (await res.json().catch(() => null)) as { data?: unknown; message?: string } | null;
+  if (!res.ok) throw new Error(`Fystack didn't answer (HTTP ${res.status} ${body?.message ?? ''})`);
+  return body?.data;
+}
+
+// The XLM Fystack says this wallet can send.
+export async function fystackSpendable(): Promise<number> {
+  const { walletId, network } = config.fystack;
+  const rows = (await retryOnReplay(() => fystackGet(`/wallets/${walletId}/balances`))) as { network_code?: string; symbol?: string; available_balance?: string }[];
+  const row = Array.isArray(rows) ? rows.find((b) => b.network_code === network && b.symbol === 'XLM') : undefined;
+  const xlm = Number(row?.available_balance);
+  if (!Number.isFinite(xlm)) throw new Error("Fystack didn't say what this wallet holds");
+  return xlm;
+}
+
 let fystackAddress: Promise<string> | null = null;
 
 // The SDK's deposit-address helper doesn't know Stellar yet, so ask the REST API by asset.
 export function fystackVaultAddress(): Promise<string> {
   if (!fystackAddress) {
     fystackAddress = (async () => {
-      const { computeHMAC } = await import('@fystack/sdk');
-      const { walletId, assetId, apiKey, apiSecret, environment } = config.fystack;
+      const { walletId, assetId } = config.fystack;
       if (!assetId) throw new Error('Set FYSTACK_ASSET_ID (or VAULT_ADDRESS) so deposits know where to go');
-      const url = `${FYSTACK_API[environment]}/wallets/${walletId}/deposit-address?asset_id=${assetId}`;
-      const timestamp = String(Math.floor(Date.now() / 1000));
-      const sign = btoa(await computeHMAC(apiSecret, { method: 'GET', path: new URL(url).pathname, timestamp, body: '' }));
-      const res = await fetch(url, {
-        headers: { 'ACCESS-API-KEY': apiKey, 'ACCESS-TIMESTAMP': timestamp, 'ACCESS-SIGN': sign },
-      });
-      const body = (await res.json().catch(() => null)) as { data?: { address?: string } } | null;
-      const address = body?.data?.address;
-      if (!res.ok || !address?.startsWith('G')) {
-        throw new Error(`Couldn't get the Fystack vault address (HTTP ${res.status})`);
-      }
+      const got = (await retryOnReplay(() => fystackGet(`/wallets/${walletId}/deposit-address?asset_id=${assetId}`))) as { address?: string } | undefined;
+      const address = got?.address;
+      if (!address?.startsWith('G')) throw new Error("Couldn't get the Fystack vault address");
       return address;
     })().catch((err) => {
       fystackAddress = null;
@@ -275,6 +290,12 @@ export async function executePayout(snipe: Snipe, hooks: PayoutHooks = {}): Prom
   // the last door before the vault: no deposit that landed, no payout
   const funded = snipe.deposit?.txHash ? snipe.deposit : undefined;
   if (!funded) throw new PayoutRejectedError('This snipe was never funded');
+  if (funded.escrow && !funded.escrow.released) {
+    // asked before anything moves, so a no leaves the money in the contract and it goes home from there
+    if (!funded.escrow.sent && (await fystackSpendable()) < Number(funded.amount)) throw new PayoutRejectedError("Fystack can't pay this much right now");
+    const out = await moveOut(snipe.id, 'release', funded.amount);
+    if (out.kind === 'refund') throw new PayoutRejectedError('This deposit already went back to its sender');
+  }
   return send(
     {
       destination: await destinationFor(snipe),
@@ -296,12 +317,32 @@ export async function executeRefund(snipe: Snipe, hooks: PayoutHooks = {}): Prom
   const d = snipe.deposit;
   if (!d?.txHash) throw new Error('Nothing to refund, this snipe was never funded');
   if (!snipe.refundKey) throw new Error('Refund key missing');
+  const amount = snipe.refundXlm ?? d.amount;
+  if (d.escrow && !d.escrow.released) {
+    const out = await moveOut(snipe.id, 'refund', amount);
+    // straight to the sender, whichever wallet they have. A release that got through first is
+    // Fystack's money now, so that one goes back the usual way below
+    if (out.kind === 'refund') {
+      return {
+        provider: 'stellar-testnet',
+        status: 'SUCCESS',
+        idempotencyKey: snipe.refundKey,
+        reference: out.hash.slice(0, 12),
+        asset: 'XLM',
+        amount,
+        destination: snipe.owner,
+        txHash: out.hash,
+        explorerUrl: explorerTx(out.hash),
+        note: 'Deposit returned',
+      };
+    }
+  }
   return send(
     {
       // Fystack only pays G… addresses, so a passkey wallet's refund goes by way of the relay
       destination: isPasskeyWallet(snipe.owner) ? await relayAddress() : snipe.owner,
       usdc: snipe.amount,
-      fixedXlm: snipe.refundXlm ?? d.amount,
+      fixedXlm: amount,
       memo: `Refund ${snipe.id.slice(0, 8)}`,
       idempotencyKey: snipe.refundKey,
       pendingTxHash: snipe.pendingTxHash,

@@ -5,6 +5,7 @@ import { LogoLoader } from '../components/Logo';
 import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
 import { PageTitle } from './Vault';
 import { EditSnipe } from '../components/EditSnipe';
+import { EscrowLine, EscrowRescue } from '../components/Escrow';
 import { PlanCard } from '../components/PlanCard';
 import type { SnipeEdit } from '../lib/api';
 import { useWeekHistories } from '../hooks/useWeekHistories';
@@ -24,7 +25,7 @@ import {
   shortAddress,
   timeAgo,
 } from '../lib/format';
-import type { PayoutReceipt, RateMap, Snipe } from '../lib/types';
+import type { EscrowRef, PayoutReceipt, RateMap, Snipe } from '../lib/types';
 
 type Filter = 'all' | 'watching' | 'executed';
 
@@ -50,6 +51,9 @@ export function Snipes({
   onRetry,
   onEdit,
   onNextMonth,
+  onTakeBack,
+  owner,
+  withdraw,
 }: {
   snipes: Snipe[];
   rates: RateMap;
@@ -65,6 +69,9 @@ export function Snipes({
   onRetry?: () => void;
   onEdit: (id: string, patch: SnipeEdit) => Promise<void>;
   onNextMonth: (id: string) => Promise<void>;
+  onTakeBack: (id: string) => Promise<void>;
+  owner: string;
+  withdraw: (e: EscrowRef) => Promise<string>;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [demo, setDemo] = useState<DemoResult | null>(null);
@@ -172,6 +179,7 @@ export function Snipes({
                 onFund={onFund}
                 onNextMonth={demoMode ? onNextMonth : undefined}
                 onCancel={onCancel}
+                onTakeBack={onTakeBack}
               />
             ))}
           </ul>
@@ -204,6 +212,7 @@ export function Snipes({
                 {t('Try again')}
               </Button>
             )}
+            <EscrowRescue owner={owner} onTakeBack={withdraw} />
           </div>
         ) : loading && snipes.length === 0 ? (
           <div className="flex justify-center px-5 py-14">
@@ -280,6 +289,7 @@ export function Snipes({
                     <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                       <div className="min-w-0 text-[13px] text-muted">
                         <Result snipe={s} busy={pending === s.id} />
+                        {!s.planId && <EscrowLine snipe={s} disabled={pending !== null} onTakeBack={onTakeBack} />}
                       </div>
                       {(s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING') && (
                         <div className="flex gap-2">
@@ -548,7 +558,7 @@ function RefundLine({ refund, note }: { refund?: PayoutReceipt; note?: string })
   return (
     <div className="text-xs">
       {refund?.status === 'SUCCESS' ? (
-        <TxLink href={refund.explorerUrl}>{t('Refunded {amount}', { amount: xlm(refund.amount) })}</TxLink>
+        <TxLink href={refund.explorerUrl}>{t(refund.reference === 'taken-back' ? 'You took back {amount}' : 'Refunded {amount}', { amount: xlm(refund.amount) })}</TxLink>
       ) : (
         <span className="text-warn">{refund ? t('Refund pending') : (note ?? t('Refund queued'))}</span>
       )}

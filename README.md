@@ -17,7 +17,8 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 | Tool | Where it shows up in RateSniper |
 |---|---|
 | **Stellar testnet** | Every deposit, payout and refund is a Stellar transaction you can open on stellar.expert. Horizon for balances, Friendbot for new wallets. |
-| **Fystack** (sponsored track) | The MPC wallet that holds deposits and sends payouts and refunds, with a policy rule that auto-approves small testnet withdrawals. |
+| **Soroban** | Our own escrow contract in [`contracts/escrow`](contracts/escrow/src/lib.rs). When it's switched on, it holds each deposit until the rate arrives, and the sender can take the money back without us. |
+| **Fystack** (sponsored track) | The MPC wallet that sends every payout (and holds deposits when the escrow contract is off), with a policy rule that auto-approves small testnet withdrawals. |
 | **Gaian** (sponsored track) | Pays the family in their own currency in 5 countries: the Philippines, Brazil, Argentina, Peru and Colombia. Paste or upload their payment QR code, and once the rate hits, our payout account pays a Gaian sandbox order with testnet USDC on Stellar. |
 | **Reflector** (ecosystem tool) | The SEP-40 price oracle. The worker reads it every minute to decide when a snipe fires, and the charts use its price history. |
 | **Cavos** (ecosystem tool) | Sign-in with Google or email that gives each user a Stellar wallet, with no seed phrase. It signs every deposit. |
@@ -46,7 +47,8 @@ You create a **snipe**: an amount, a target rate and a recipient. You pick where
 - You sign in with Google or email (Cavos) or with a passkey (Passkey Kit), and get a Stellar wallet. No seed phrase and no extension.
 - Your **Profile** has your name, country and phone number (optional), your ID check for each country, and your passkey. You do the ID check once. You can skip it when you sign up, and the app asks again when you first send by QR code.
 - **Every snipe is confirmed with a passkey.** A passkey wallet asks by itself. If you sign in with Google or email, you add a passkey once and confirm each snipe with it.
-- You fund the snipe from that wallet. The app builds one payment into the vault, your wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
+- You fund the snipe from that wallet. The app builds one deposit, your wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
+- With the escrow contract on, a smart contract holds the deposit while you wait. The row links to it, and **Take it back myself** pulls the money out straight from the contract, even when our server is down.
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
 - Two optional safety nets, because real senders have rent day. **Send by** a date: if the target never comes, it goes at the market rate then. **Stop-loss**: if the rate drops to your floor, it goes right away before it gets worse. Each payout says which of the three fired it.
@@ -122,14 +124,35 @@ Waiting for USD/PHP to move is no fun in a five-minute review. Log in, fund the 
 
 Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is Postgres when `DATABASE_URL` is set, and plain JSON files in `server/data/` when it isn't, so you can run it locally without a database.
 
+### The escrow contract
+
+A small Soroban contract, under 200 lines. It is optional: without `ESCROW_CONTRACT_ID` the Fystack wallet holds deposits.
+
+```
+you ── deposit ──▶ contract ── release (rate hit) ──▶ Fystack wallet ──▶ your family
+ ▲                    │
+ └── withdraw (you) / refund (you cancelled in the app)
+```
+
+- Money can only leave to the sender or to one Fystack wallet, fixed when the contract is made. Nobody can change that wallet, the operator or the code. There is no admin.
+- `withdraw` needs only the sender. `release` and `refund` need our server's key, and neither can send money anywhere else.
+- Each deposit leaves in numbered parts, used once and in order, so a repeated request can't pay twice and a released part can't be refunded too. A monthly plan has one part a month.
+
+What it doesn't do:
+
+- **It can't check the rate.** Reflector's testnet feed doesn't have most of these currencies, so the contract trusts our server to release at the right time. A stolen server key could release early, but only into the Fystack wallet.
+- **After the release we hold the money** for the few seconds until Fystack pays.
+- **Fystack doesn't count money that a contract sends it**, though the wallet has it on Stellar. So the server compares Fystack's own balance with what it owes, and new deposits go straight to the Fystack wallet when that runs low.
+- **It has not been audited.** Its own tests cover theft, double payouts, forged amounts and thousands of random calls, and each flow above was run on testnet.
+
 ### Things I spent time on
 
 - **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it.
 - **A stolen login can't redirect money.** Changing who gets paid needs the passkey, or a new signature from the wallet if there is no passkey yet, on top of the login. Each answer works once, and so does each login proof. Logging out ends the session on the server too.
 - **A passkey on every snipe.** A Cavos wallet signs without asking, so the server also wants an answer from the sender's passkey before it submits a deposit. The answer is tied to that one snipe, works once, and has to come from our site with a fingerprint, face or screen lock. Adding the first passkey needs a signature from the wallet, and replacing it needs the old passkey. If the old one is lost, there is a 24-hour wait, with a Telegram alert and a button to stop it. Cancelling never needs a passkey.
 - **Recipients are encrypted before they're stored.** With `DATA_KEY` set, names, account numbers and QR codes are kept as AES-256-GCM, tied to their snipe. Senders' names and phone numbers are encrypted the same way, and without `DATA_KEY` the app doesn't take a phone number at all. The server refuses to start with the wrong key instead of paying the wrong person.
-- **Passkey wallets without trusting the relay.** A passkey wallet can't pay fees, so the server submits for it, but only two things: a new wallet running the known Passkey Kit code, and a transfer that matches a snipe's deposit exactly. The wallet contract checks the passkey signature itself, so the server can't move its funds. Passkey sign-in checks the site, a one-time challenge and the signature against the key used to create the wallet.
-- **Refunds to a passkey wallet take two transfers.** Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
+- **Passkey wallets without trusting the relay.** A passkey wallet can't pay fees, so the server submits for it, but only two things: a new wallet running the known Passkey Kit code, and a deposit that matches a snipe exactly. The wallet contract checks the passkey signature itself, so the server can't move its funds. Passkey sign-in checks the site, a one-time challenge and the signature against the key used to create the wallet.
+- **Refunds to a passkey wallet take two transfers.** The escrow contract pays them directly, but Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
 - **A refused payout comes back on its own.** If Fystack or the network turns a funded payout down for good, the deposit is refunded. If the answer is unclear, RateSniper keeps asking instead, so nobody gets both the payout and the refund.
 - **Refunds that can't double.** A cancel gets its own idempotency key, so if a refund is retried after an error, Fystack replays it instead of sending again. Cancelling a monthly plan works out what's left on the locked row, so a month that starts at the same moment can't be refunded twice.
@@ -151,7 +174,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 - **Names aren't checked.** The name on a receipt is what the sender typed, and it isn't compared with their ID check.
 - **An ID check is tied to a wallet, not a person.** Someone rejected on one wallet could try again with a new one, so a real launch would also need Gaian to spot the same person twice.
 - **We cover Gaian's fee and its rate.** The family gets exactly the amount shown at the Reflector rate that fired. Gaian's own rate is lower, by about 1% for the Philippines and Peru, 6 to 7% for Argentina and Brazil and 10% for Colombia (December 2026), and our testnet payout account pays the difference. A real service would have to price that in.
-- **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust. I kept to a custodial MPC vault for this build because it is how a hosted remittance service holds funds today, and it keeps every moving part on tools I could test end to end in two weeks. Moving deposits into an escrow (Trustless Work, for example) is the obvious next step.
+- **Who holds the deposit depends on a switch.** With `ESCROW_CONTRACT_ID` set it's our smart contract. Otherwise it's the Fystack MPC wallet, and then you trust us to give it back. Snipes keep the holder they started with. See [the escrow contract](#the-escrow-contract) for what it does and doesn't protect.
 - **Deposits are in XLM.** It's sized at the Reflector XLM/USD price when you create the snipe, and paid out (or refunded) as exactly that XLM, so the vault never gains or loses on a price move.
 - **The Fystack wallet sends XLM.** A Friendbot-funded sandbox wallet has no testnet USDC, so the USDC amount is converted at the Reflector XLM/USD price and sent as XLM. The receipt says so.
 
@@ -237,6 +260,19 @@ Snipes, receipts, Telegram links and price history live in Postgres, so they sur
 
 Two limits of the free plan: a free database expires 30 days after you create it, and the service sleeps after 15 idle minutes, which pauses the worker. Without `DATABASE_URL`, everything resets on each restart.
 
+### Escrow contract (optional)
+
+Needs Rust with the `wasm32v1-none` target and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli). `operator` and `vault` are in your server's `/api/health`. Run it from `contracts/escrow`:
+
+```
+cargo test
+stellar contract build
+stellar keys generate deployer --fund --network testnet
+stellar contract deploy --wasm target/wasm32v1-none/release/ratesniper_escrow.wasm --source deployer --network testnet -- --operator <operator> --payout <vault> --token CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+```
+
+Put the address it prints in `ESCROW_CONTRACT_ID`. The long token address is testnet XLM. The server reads the contract's settings first and ignores one that was made for another key or wallet. `escrow` in `/api/health` shows the address when it's in use. Emptying the variable only affects new snipes.
+
 ### Client on Vercel
 
 - Import the repo and set the root directory to `client`. Vercel detects Vite.
@@ -250,9 +286,11 @@ Two limits of the free plan: a free database expires 30 days after you create it
 ```
 client/   React app (views, hooks, Cavos + Horizon helpers)
   src/landing/                the public landing page; its 3D scenes (three.js) load only there
+contracts/escrow/   the Soroban contract that can hold deposits, and its tests
 server/   API, worker, Reflector reader, payout adapters
   src/services/reflector.ts   oracle reads, cache, fallback
   src/services/payout.ts      Fystack + treasury payouts
+  src/services/escrow.ts      the escrow contract: deposit, release, refund
   src/services/local.ts       the last step of a QR payout, through Gaian
   src/services/identity.ts    each sender's own ID check with Gaian
   src/services/confirm.ts     the passkey that confirms every snipe
