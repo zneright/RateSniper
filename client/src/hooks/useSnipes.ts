@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { useToast } from '../components/Toast';
 import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit, type WalletProof } from '../lib/api';
+import { answerWithPasskey } from '../lib/passkey';
 import { walletErrorText } from '../lib/walletErrors';
 import { formatLocal, formatRate, formatSavings, localPending, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
@@ -175,8 +176,9 @@ export function useSnipes(
       setPending(id);
       inFlight.current = id;
       try {
-        const signed = await signDeposit(await getDeposit(id));
-        const live = await submitDeposit(id, signed);
+        const ask = await getDeposit(id);
+        const confirm = ask.confirm ? await answerWithPasskey(ask.confirm.keyId, ask.confirm.challenge) : undefined;
+        const live = await submitDeposit(id, await signDeposit(ask), confirm);
         upsert(live);
         toast({
           tone: 'ok',

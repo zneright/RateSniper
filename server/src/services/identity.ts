@@ -26,7 +26,7 @@ const UNKNOWN = "Couldn't look up your ID check just now. Try again in a minute.
 const REFUSED = "Your ID check wasn't accepted for this country, so you can't send there by QR code.";
 const NEEDED = 'Finish your ID check before sending by QR code.';
 
-// On the demo, someone who hasn't done a check sends under one shared test user instead.
+// On the demo, someone who hasn't done a check can choose to send under one shared test user.
 const sharedUser = () => (config.demo && config.gaian.userId) || null;
 
 const userOf = async (owner: string) => {
@@ -82,13 +82,14 @@ async function openCheck(owner: string): Promise<{ url: string | null }> {
 }
 
 // Whose name a payout goes out under. Throws if this wallet may not send to this country.
-export async function senderFor(owner: string, pair: Pair): Promise<{ userId: string; shared: boolean }> {
+// `demoId`: they chose the shared one for this snipe.
+export async function senderFor(owner: string, pair: Pair, demoId: boolean): Promise<{ userId: string; shared: boolean }> {
   const own = await userOf(owner);
   const status = own ? (await marketsOf(own))[pair] : 'NOT_STARTED';
   if (own && status === 'APPROVED') return { userId: own, shared: false };
   // a no from Gaian is a no: the shared user is for people who haven't been checked
   if (status === 'REJECTED') throw new IdentityError(REFUSED);
-  const shared = sharedUser();
+  const shared = demoId ? sharedUser() : null;
   if (!shared) throw new IdentityError(NEEDED);
   return { userId: shared, shared: true };
 }

@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { maskAccount } from '../services/qr.js';
+import { firstName } from '../services/profile.js';
 import { getSnipe } from '../store.js';
 import type { Snipe } from '../types.js';
 
 export const receiptsRouter = Router();
 
 // What a shared receipt shows. Anyone with the link can open it, so it carries
-// no wallet addresses beyond a masked recipient and nothing about the sender.
+// no wallet addresses beyond a masked recipient, and only the sender's first name.
 function maskRecipient(s: Snipe) {
   const r = s.recipient;
   if (r.kind === 'stellar') return { kind: 'stellar' as const, label: `${r.address.slice(0, 4)}…${r.address.slice(-4)}` };
@@ -49,7 +50,7 @@ receiptsRouter.get('/:id', async (req, res, next) => {
     if (!s || s.kind === 'plan' || s.kind === 'alert' || s.status !== 'EXECUTED' || s.payout?.status !== 'SUCCESS') {
       return void res.status(404).json({ error: 'No receipt here. It may not be paid yet, or the link is wrong.' });
     }
-    res.json(publicReceipt(s));
+    res.json({ ...publicReceipt(s), sender: await firstName(s.owner) });
   } catch (err) {
     next(err);
   }

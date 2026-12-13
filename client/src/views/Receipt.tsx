@@ -105,6 +105,7 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
           </span>
           <p className="num mt-4 text-[40px] leading-none font-semibold tracking-tight">{headline}</p>
           <p className="mt-2 text-[14px] text-muted">{t('to {name}', { name: to })}</p>
+          {r.sender && <p className="mt-0.5 text-[14px] text-muted">{t('from {name}', { name: r.sender })}</p>}
           <p className="mt-1 text-[12px] text-faint">{when(r.executedAt)}</p>
         </div>
 

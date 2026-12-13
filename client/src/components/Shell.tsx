@@ -19,6 +19,7 @@ const NAV: Array<{ id: AppView; label: string; icon: IconName }> = [
   { id: 'vault', label: 'Home', icon: 'home' },
   { id: 'new', label: 'New snipe', icon: 'plus' },
   { id: 'snipes', label: 'Snipes', icon: 'target' },
+  { id: 'profile', label: 'Profile', icon: 'user' },
   // labels are translated where they render
 ];
 
@@ -102,7 +103,7 @@ export function Shell({
           <div className="flex items-center gap-1">
             <LanguageSwitcher compact />
             <ThemeToggle />
-            <WalletButton wallet={wallet} />
+            <WalletButton wallet={wallet} onOpen={() => onNavigate('profile')} />
           </div>
         </div>
         <div className="flex gap-5 overflow-x-auto border-t border-line px-4 py-2 text-[12px] [scrollbar-width:none]">
@@ -207,9 +208,9 @@ function WalletBlock({ wallet }: { wallet: LoggedInWallet }) {
   );
 }
 
-function WalletButton({ wallet }: { wallet: LoggedInWallet }) {
+function WalletButton({ wallet, onOpen }: { wallet: LoggedInWallet; onOpen: () => void }) {
   return (
-    <button onClick={wallet.signOut} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Log out')}>
+    <button onClick={onOpen} className="flex items-center gap-2 rounded-full bg-raised px-3 py-1.5 font-mono text-[12px] whitespace-nowrap" title={t('Profile')}>
       <span className="size-1.5 rounded-full bg-positive" />
       {shortAddress(wallet.address)}
     </button>

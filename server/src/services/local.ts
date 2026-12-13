@@ -137,7 +137,7 @@ async function pay(s: Snipe, previous: string | undefined) {
   // looked up now, not when the snipe was made: a check can pass or be turned down in between
   let sender: Awaited<ReturnType<typeof senderFor>>;
   try {
-    sender = await senderFor(s.owner, s.pair);
+    sender = await senderFor(s.owner, s.pair, s.demoId ?? true);
   } catch (err) {
     if (!(err instanceof IdentityError) || (err.unknown && !tooOld(l))) throw err;
     return void (await giveBack(s, l, err.message));

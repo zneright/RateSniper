@@ -3,14 +3,16 @@ import { Router, type RequestHandler } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
 import { config, gaianConfigured } from '../config.js';
 import { approvedBy, NEEDS_APPROVAL } from '../services/approval.js';
-import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
+import { AuthError, canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
+import { confirmed, depositChallenge, missingPasskey, PASSKEY_FIRST } from '../services/confirm.js';
 import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
 import { checkQr } from '../services/gaian.js';
 import { IdentityError, senderFor } from '../services/identity.js';
+import { profileOf } from '../services/profile.js';
 import { QrError, readQr } from '../services/qr.js';
-import { isWallet, NotSent, relayAddress } from '../services/passkey.js';
+import { isPasskeyWallet, isWallet, NotSent, relayAddress } from '../services/passkey.js';
 import { settlementAddress } from '../services/treasury.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { claimDeposit, getSnipe, insertSnipe, listSnipes, releaseDeposit, transitionSnipe } from '../store.js';
@@ -136,10 +138,10 @@ async function resolveQr(r: Recipient, pair: Pair): Promise<Recipient | string> 
 }
 // Says no before the deposit, not after it. On the demo a lookup that fails is let through:
 // the payout asks again, and returns the deposit if the answer is no.
-async function idProblem(owner: string, r: Recipient, pair: Pair): Promise<{ status: number; error: string; code: 'id-check' } | undefined> {
+async function idProblem(owner: string, r: Recipient, pair: Pair, demoId: boolean): Promise<{ status: number; error: string; code: 'id-check' } | undefined> {
   if (r.kind !== 'bank' || !r.qr) return undefined;
   try {
-    await senderFor(owner, pair);
+    await senderFor(owner, pair, demoId);
   } catch (err) {
     if (!(err instanceof IdentityError)) throw err;
     if (err.unknown && config.demo) return undefined;
@@ -153,6 +155,7 @@ async function paysVault(r: Recipient) {
   return ours.includes(r.address);
 }
 
+const PROFILE_FIRST = { error: 'Fill in your name and country on your Profile first.', code: 'profile' };
 const DEMO_OFF = { error: 'Demo mode is off on this server' };
 const demoOnly: RequestHandler<{ id: string }> = (_req, res, next) => (config.demo ? next() : void res.status(403).json(DEMO_OFF));
 
@@ -182,10 +185,15 @@ snipesRouter.post('/', async (req, res, next) => {
       return;
     }
     if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
+    if (parsed.kind !== 'alert') {
+      if (!(await profileOf(parsed.owner))) return void res.status(403).json(PROFILE_FIRST);
+      if (await missingPasskey(parsed.owner)) return void res.status(403).json(PASSKEY_FIRST);
+    }
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
+    const demoId = req.body.demoId === true;
     const recipient = await resolveQr(parsed.recipient, parsed.pair);
     if (typeof recipient === 'string') return void res.status(400).json({ error: recipient });
-    const refused = await idProblem(parsed.owner, recipient, parsed.pair);
+    const refused = await idProblem(parsed.owner, recipient, parsed.pair, demoId);
     if (refused) return void res.status(refused.status).json({ error: refused.error, code: refused.code });
     const open = (await listSnipes()).filter((s) => s.owner === parsed.owner && (s.status === 'WATCHING' || s.status === 'AWAITING_DEPOSIT'));
     if (open.length >= MAX_OPEN) return void res.status(409).json({ error: 'You have 50 snipes open. Cancel one before adding another.' });
@@ -197,6 +205,7 @@ snipesRouter.post('/', async (req, res, next) => {
     const snipe = await insertSnipe({
       ...parsed,
       recipient,
+      demoId: parsed.kind === 'alert' ? undefined : demoId,
       plan: parsed.plan && deposit ? { ...parsed.plan, shares: splitShares(deposit.amount, parsed.plan.months) } : undefined,
       id,
       status: deposit ? 'AWAITING_DEPOSIT' : 'WATCHING',
@@ -241,7 +250,7 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
     const recipient = has('recipient') ? await resolveQr(parsed.recipient, snipe.pair) : snipe.recipient;
     if (typeof recipient === 'string') return void res.status(400).json({ error: recipient });
-    const refused = has('recipient') ? await idProblem(snipe.owner, recipient, snipe.pair) : undefined;
+    const refused = has('recipient') ? await idProblem(snipe.owner, recipient, snipe.pair, snipe.demoId ?? false) : undefined;
     if (refused) return void res.status(refused.status).json({ error: refused.error, code: refused.code });
     // last, so an approval isn't used up by an edit that was going to be refused anyway
     if (!sameRecipient(recipient, snipe.recipient) && !(await approvedBy(snipe.owner, body.proof))) return void res.status(403).json(NEEDS_APPROVAL);
@@ -275,7 +284,8 @@ snipesRouter.get('/:id/deposit', async (req, res, next) => {
       res.status(409).json({ error: 'This snipe is not waiting for a deposit' });
       return;
     }
-    res.json({ ...(await buildDeposit(snipe)), deposit: snipe.deposit });
+    if (await missingPasskey(snipe.owner)) return void res.status(403).json(PASSKEY_FIRST);
+    res.json({ ...(await buildDeposit(snipe)), deposit: snipe.deposit, confirm: await depositChallenge(snipe.owner, snipe.id) });
   } catch (err) {
     if (err instanceof DepositError) {
       res.status(400).json({ error: err.message });
@@ -304,6 +314,8 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
       res.status(400).json({ error: 'signedXdr is required' });
       return;
     }
+    // a Google or email wallet signs without asking, so its passkey has to say yes as well
+    if (!isPasskeyWallet(snipe.owner) && !(await confirmed(snipe.owner, (req.body as Body).confirm, snipe.id))) return void res.status(403).json(PASSKEY_FIRST);
     const deposit = await submitDeposit(
       snipe,
       xdr,
@@ -318,6 +330,7 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
     if (snipe.kind === 'plan') await startNextMonth(snipe.id).catch(() => null);
     res.json(live ?? (await getSnipe(snipe.id)));
   } catch (err) {
+    if (err instanceof AuthError) return void res.status(403).json({ error: err.message });
     if (err instanceof DepositError || err instanceof NotSent) {
       // two tabs sent the same one and the other got there first: that's a success
       const now = await getSnipe(req.params.id);

@@ -77,13 +77,38 @@ export async function createPasskey(): Promise<void> {
   remember({ keyId: made.keyIdBase64, address: session.account });
 }
 
-// One prompt, answering a challenge the server just made.
-export async function answerWithPasskey(): Promise<PasskeyAnswer> {
-  const [{ startAuthentication }, { challenge }] = await Promise.all([import('@simplewebauthn/browser'), passkeyChallenge()]);
+// One prompt, answering a challenge the server just made. With a key id only that passkey will do.
+export async function answerWithPasskey(keyId?: string, given?: string): Promise<PasskeyAnswer> {
+  const [{ startAuthentication }, challenge] = await Promise.all([import('@simplewebauthn/browser'), given ?? passkeyChallenge().then((c) => c.challenge)]);
   const { id, response } = await startAuthentication({
-    optionsJSON: { challenge, rpId: window.location.hostname, userVerification: 'required', timeout: 60_000 },
+    optionsJSON: {
+      challenge,
+      rpId: window.location.hostname,
+      userVerification: 'required',
+      timeout: 60_000,
+      ...(keyId && { allowCredentials: [{ id: keyId, type: 'public-key' as const }] }),
+    },
   });
   return { keyId: id, clientDataJSON: response.clientDataJSON, authenticatorData: response.authenticatorData, signature: response.signature };
+}
+
+// The passkey that confirms snipes on a Google or email wallet. It can't log in or hold money.
+export async function makeConfirmPasskey(challenge: string, name: string) {
+  const { startRegistration } = await import('@simplewebauthn/browser');
+  const userId = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+  const { id, response } = await startRegistration({
+    optionsJSON: {
+      challenge,
+      rp: { name: 'RateSniper', id: window.location.hostname },
+      user: { id: userId, name: `RateSniper: ${name}`, displayName: name },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      // not offered on the log in screen, where it wouldn't work
+      authenticatorSelection: { residentKey: 'discouraged', userVerification: 'required' },
+      attestation: 'none',
+      timeout: 60_000,
+    },
+  });
+  return { keyId: id, clientDataJSON: response.clientDataJSON, publicKey: response.publicKey };
 }
 
 export async function signInWithPasskey(): Promise<void> {

@@ -66,10 +66,30 @@ export const getRateHistory = (pair: Pair, range: HistoryRange) =>
 
 export const checkQr = (qr: string, pair: Pair) => api<QrPayee>('/api/qr', { method: 'POST', body: JSON.stringify({ qr, pair }), timeoutMs: 30_000 });
 
+export interface Profile {
+  name: string;
+  country: string;
+  phone?: string;
+}
+export interface Account {
+  profile: Profile | null;
+  // false when the server can't store a phone number encrypted
+  phoneAllowed: boolean;
+  // builtIn: the wallet itself is a passkey wallet
+  passkey: { builtIn: boolean; set: boolean; keyId?: string; since?: string; resetAt?: string };
+}
+export const getProfile = () => api<Account>('/api/profile');
+export const saveProfile = (p: Profile) => api<Account>('/api/profile', { method: 'PUT', body: JSON.stringify(p) });
+export const newPasskeyChallenge = () => api<{ challenge: string }>('/api/profile/passkey/challenge', { method: 'POST' });
+export const addPasskey = (body: { passkey: { keyId: string; clientDataJSON: string; publicKey?: string }; proof: WalletProof }) =>
+  api<Account>('/api/profile/passkey', { method: 'POST', body: JSON.stringify(body) });
+export const resetPasskey = (proof: WalletProof) => api<Account>('/api/profile/passkey/reset', { method: 'POST', body: JSON.stringify({ proof }) });
+export const stopPasskeyReset = () => api<Account>('/api/profile/passkey/reset', { method: 'DELETE' });
+
 export type IdStatus = 'NOT_STARTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
 export interface Identity {
   markets: Partial<Record<Pair, IdStatus>>;
-  // the demo lets you send under a shared test ID until you've done your own check
+  // the demo offers a shared test ID to whoever hasn't done their own check
   shared: boolean;
 }
 export const getIdentity = () => api<Identity>('/api/identity', { timeoutMs: 30_000 });
@@ -87,12 +107,13 @@ export interface DepositCall {
   to: string;
   amount: string; // stroops
 }
-export type DepositRequest = { xdr: string } | { call: DepositCall };
+// a Google or email wallet also answers with its passkey, for this snipe only
+export type DepositRequest = ({ xdr: string } | { call: DepositCall }) & { confirm?: { keyId: string; challenge: string } | null };
 export const getDeposit = (id: string) => api<DepositRequest>(`/api/snipes/${id}/deposit`);
 
 // Horizon can take a few seconds to confirm
-export const submitDeposit = (id: string, signedXdr: string) =>
-  api<Snipe>(`/api/snipes/${id}/deposit`, { method: 'POST', body: JSON.stringify({ signedXdr }), timeoutMs: 45_000 });
+export const submitDeposit = (id: string, signedXdr: string, confirm?: PasskeyAnswer) =>
+  api<Snipe>(`/api/snipes/${id}/deposit`, { method: 'POST', body: JSON.stringify({ signedXdr, confirm }), timeoutMs: 45_000 });
 
 // a funded snipe is refunded inside this call, which can take a Fystack round trip
 export const cancelSnipe = (id: string) => api<Snipe>(`/api/snipes/${id}/cancel`, { method: 'POST', timeoutMs: 60_000 });
@@ -164,6 +185,8 @@ export interface PublicReceipt {
   month?: number;
   createdAt: string;
   executedAt?: string;
+  // first name only
+  sender?: string;
   recipient: { kind: 'stellar' | 'bank'; label: string; name?: string };
   payout: { asset: string; amount: string; provider: 'fystack' | 'stellar-testnet'; txHash?: string; explorerUrl?: string };
   local?: LocalPayout;

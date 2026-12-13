@@ -120,6 +120,8 @@ export interface Snipe {
   amount: number;
   targetRate: number;
   recipient: Recipient;
+  // the sender chose the demo's shared ID for a QR payout. Missing on snipes from before the choice
+  demoId?: boolean;
   status: SnipeStatus;
   createdAt: string;
   // generated at creation so retries of the same snipe can never pay twice

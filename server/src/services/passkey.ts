@@ -177,18 +177,19 @@ async function walletFor(keyId: string): Promise<(Wallet & { address: string }) 
 // The challenge carries its own expiry and a MAC, so nothing is stored until it's used.
 const macKey = () => authSeed('passkey-challenge');
 
-export async function passkeyChallenge() {
+// `purpose` ties an answer to one job, so one given to log in can't confirm a payment
+export async function passkeyChallenge(purpose = '') {
   const body = Buffer.alloc(24);
   randomBytes(16).copy(body);
   body.writeBigUInt64BE(BigInt(Date.now() + CHALLENGE_TTL_MS), 16);
-  return b64(Buffer.concat([body, createHmac('sha256', await macKey()).update(body).digest()]));
+  return b64(Buffer.concat([body, createHmac('sha256', await macKey()).update(body).update(purpose).digest()]));
 }
 
-async function takeChallenge(challenge: string) {
+async function takeChallenge(challenge: string, purpose: string) {
   const raw = Buffer.from(challenge, 'base64url');
   if (raw.length !== 56) return false;
   const body = raw.subarray(0, 24);
-  if (!timingSafeEqual(raw.subarray(24), createHmac('sha256', await macKey()).update(body).digest())) return false;
+  if (!timingSafeEqual(raw.subarray(24), createHmac('sha256', await macKey()).update(body).update(purpose).digest())) return false;
   return spend(body.toString('hex'), Number(body.readBigUInt64BE(16)));
 }
 
@@ -198,32 +199,57 @@ export const passkeySignIn = async (body: unknown) => issueSession(await provePa
 
 // the wallet whose passkey answered a challenge just now
 export async function provePasskey(body: unknown): Promise<string> {
-  const b = (body ?? {}) as Record<string, unknown>;
-  const text = (k: string) => (typeof b[k] === 'string' && b[k].length <= 4000 ? b[k] : '');
-  const keyId = text('keyId');
-  const clientData = Buffer.from(text('clientDataJSON'), 'base64url');
-  const authData = Buffer.from(text('authenticatorData'), 'base64url');
-  const signature = Buffer.from(text('signature'), 'base64url');
+  let address = '';
+  await checkPasskey(body, async (keyId) => {
+    const wallet = await walletFor(keyId);
+    if (!wallet) throw new AuthError('No RateSniper wallet uses this passkey yet. Create one first.');
+    address = wallet.address;
+    return wallet.publicKey;
+  });
+  return address;
+}
 
+const textOf = (body: unknown, k: string) => {
+  const v = ((body ?? {}) as Record<string, unknown>)[k];
+  return typeof v === 'string' && v.length <= 4000 ? v : '';
+};
+
+// what the browser says it was asked, by which site
+export function checkClient(body: unknown, type: 'webauthn.get' | 'webauthn.create') {
+  const data = Buffer.from(textOf(body, 'clientDataJSON'), 'base64url');
   let client: { type?: string; challenge?: string; origin?: string };
   try {
-    client = JSON.parse(clientData.toString('utf8')) ?? {};
+    client = JSON.parse(data.toString('utf8')) ?? {};
   } catch {
     throw new AuthError("That isn't a passkey sign-in");
   }
   const origin = config.clientOrigin.find((o) => o === client.origin);
-  if (client.type !== 'webauthn.get' || !origin || authData.length < 37) throw new AuthError("That isn't a passkey sign-in for this site");
+  if (client.type !== type || !origin) throw new AuthError("That isn't a passkey sign-in for this site");
+  return {
+    data,
+    origin,
+    spend: async (purpose = '') => {
+      if (!(await takeChallenge(String(client.challenge ?? ''), purpose))) throw new AuthError('That sign-in request has expired, try again');
+    },
+  };
+}
+
+// Throws unless the passkey `keyFor` names answered a challenge made for this purpose just now.
+export async function checkPasskey(body: unknown, keyFor: (keyId: string) => Promise<string | null>, purpose?: string): Promise<void> {
+  const authData = Buffer.from(textOf(body, 'authenticatorData'), 'base64url');
+  const signature = Buffer.from(textOf(body, 'signature'), 'base64url');
+  const { data: clientData, origin, spend: take } = checkClient(body, 'webauthn.get');
+  if (authData.length < 37) throw new AuthError("That isn't a passkey sign-in for this site");
   // signed for our domain
   if (!authData.subarray(0, 32).equals(sha256(new URL(origin).hostname))) throw new AuthError("That isn't a passkey sign-in for this site");
   // present (1) and checked by face, fingerprint or screen lock (4): holding the phone isn't enough
   if ((authData[32] & 5) !== 5) throw new AuthError('Your device has to check it is you. Turn on a screen lock and try again.');
 
-  const wallet = await walletFor(keyId);
-  if (!wallet) throw new AuthError('No RateSniper wallet uses this passkey yet. Create one first.');
-  const key = createPublicKey({ key: Buffer.concat([P256_SPKI, Buffer.from(wallet.publicKey, 'base64url')]), format: 'der', type: 'spki' });
+  const publicKey = await keyFor(textOf(body, 'keyId'));
+  if (!publicKey) throw new AuthError("That isn't the passkey you set up here");
+  const key = createPublicKey({ key: Buffer.concat([P256_SPKI, Buffer.from(publicKey, 'base64url')]), format: 'der', type: 'spki' });
   if (!verify('sha256', Buffer.concat([authData, sha256(clientData)]), key, signature)) throw new AuthError("This passkey's signature didn't check out");
-  if (!(await takeChallenge(client.challenge ?? ''))) throw new AuthError('That sign-in request has expired, try again');
-  return wallet.address;
+  await take(purpose);
 }
 
 // ---- money ----

@@ -98,6 +98,8 @@ export interface Snipe {
 export type SnipeDraft = Pick<Snipe, 'pair' | 'amount' | 'targetRate' | 'recipient' | 'sendBy' | 'floorRate' | 'kind'> & {
   months?: number;
   windowDays?: number;
+  // send a QR payout under the demo's shared ID
+  demoId?: boolean;
 };
 
 export type RateSource = 'reflector' | 'cache' | 'fallback';

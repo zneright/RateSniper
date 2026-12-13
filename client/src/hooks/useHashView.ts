@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type View = 'home' | 'vault' | 'new' | 'snipes' | 'receipt';
+export type View = 'home' | 'vault' | 'new' | 'snipes' | 'profile' | 'receipt';
 
-const VIEWS: View[] = ['home', 'vault', 'new', 'snipes'];
+const VIEWS: View[] = ['home', 'vault', 'new', 'snipes', 'profile'];
 
 // Sign-in can send people back to the bare site URL. Remember, briefly, that they
 // started it from inside the app so that one return lands there instead of the pitch.

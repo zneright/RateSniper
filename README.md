@@ -25,8 +25,8 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 
 ### Try it in a minute
 
-1. Open https://rate-sniper.vercel.app, press **Log in** and pick Google, email or a passkey. You get a Stellar testnet wallet.
-2. Press **Fund** for 10,000 free test XLM, then make a snipe and press **Create and deposit**.
+1. Open https://rate-sniper.vercel.app, press **Log in** and pick Google, email or a passkey. You get a Stellar testnet wallet. Fill in a name and country, and press **Skip for now** at the ID check.
+2. Press **Fund** for 10,000 free test XLM, then make a snipe and press **Create and deposit**. With Google or email you add a passkey the first time. For a QR recipient, press **Use demo ID**.
 3. Go to **Snipes** and press **Simulate rate hit**. Your deposit goes out through Fystack and you get a stellar.expert link in about five seconds. With a QR recipient (press **Use a sample** if you don't have a code), Gaian's order completes a few seconds later.
 
 The server runs on Render's free plan and can take up to a minute to wake up on the first visit.
@@ -44,6 +44,8 @@ Banks and remittance apps have "rate alerts", but an alert still needs you to op
 You create a **snipe**: an amount, a target rate and a recipient. You pick where your family is first, and the currency follows. For example, "send 200 USDC to this wallet when USD/PHP hits 64.50".
 
 - You sign in with Google or email (Cavos) or with a passkey (Passkey Kit), and get a Stellar wallet. No seed phrase and no extension.
+- Your **Profile** has your name, country and phone number (optional), your ID check for each country, and your passkey. You do the ID check once. You can skip it when you sign up, and the app asks again when you first send by QR code.
+- **Every snipe is confirmed with a passkey.** A passkey wallet asks by itself. If you sign in with Google or email, you add a passkey once and confirm each snipe with it.
 - You fund the snipe from that wallet. The app builds one payment into the vault, your wallet signs it, and the snipe only goes live once the deposit lands on Stellar. Cancel it and the deposit comes straight back.
 - A worker on the server checks every active snipe against the Reflector oracle once a minute, all day and night.
 - When the oracle price reaches your target, your deposit goes out on its own, through a Fystack MPC wallet, and lands on Stellar in a few seconds.
@@ -54,7 +56,7 @@ You create a **snipe**: an amount, a target rate and a recipient. You pick where
 - The app remembers the rate when you set the snipe, so every payout shows what waiting was worth ("+₱117 vs when you set it", or in red if a stop-loss sent it lower). The Home screen adds those up.
 - Nothing is paid without a deposit. The dashboard needs a login, every request about a snipe needs that wallet's session, and the server refuses to pay out any snipe whose deposit hasn't landed on Stellar. Sign-in, writes and demo payouts are also rate limited per visitor.
 - The app speaks **English, Español, Filipino and Türkçe**: the landing page, every screen, receipts and the family message. It picks your browser's language the first time and remembers what you choose from the globe menu. Telegram alerts arrive in the language you had when you connected the bot.
-- Every payout gets a **receipt page** you can share (`/#/r/<id>`): the amount in the family's currency, the rate, why it sent, what waiting saved, and the Stellar transaction. The recipient is masked ("Maria · GCash ••4567") and nothing about the sender is shown. It has a Share button, a copy link, and a ready-made message for your family. Telegram payout alerts link to it.
+- Every payout gets a **receipt page** you can share (`/#/r/<id>`): the amount in the family's currency, the rate, why it sent, what waiting saved, and the Stellar transaction. The recipient is masked ("Maria · GCash ••4567") and the only thing shown about the sender is their first name. It has a Share button, a copy link, and a ready-made message for your family. Telegram payout alerts link to it.
 - You get the transaction link. The app shows a toast if it happens while you have it open, and if you connected Telegram, a message on your phone with the rate, the amount and what waiting saved you.
 - While you type a target, the form tells you how often the market actually got there recently ("Reached twice in the last 24 hours, most recently 3h ago", or how far below it the high was). Watching snipes show the same for the past week. It's past prices from the oracle history, never a forecast.
 - A price chart shows the last 24 hours (or 7 days) with your targets drawn on it, so you can see how far the market has to move. While you type a target on the New snipe form, its line moves on the chart.
@@ -123,8 +125,9 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 ### Things I spent time on
 
 - **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it.
-- **A stolen login can't redirect money.** Changing who gets paid needs a new signature from the wallet itself, on top of the login. Each signature works once, and so does each login proof. Logging out ends the session on the server too.
-- **Recipients are encrypted before they're stored.** With `DATA_KEY` set, names, account numbers and QR codes are kept as AES-256-GCM, tied to their snipe. The server refuses to start with the wrong key instead of paying the wrong person.
+- **A stolen login can't redirect money.** Changing who gets paid needs the passkey, or a new signature from the wallet if there is no passkey yet, on top of the login. Each answer works once, and so does each login proof. Logging out ends the session on the server too.
+- **A passkey on every snipe.** A Cavos wallet signs without asking, so the server also wants an answer from the sender's passkey before it submits a deposit. The answer is tied to that one snipe, works once, and has to come from our site with a fingerprint, face or screen lock. Adding the first passkey needs a signature from the wallet, and replacing it needs the old passkey. If the old one is lost, there is a 24-hour wait, with a Telegram alert and a button to stop it. Cancelling never needs a passkey.
+- **Recipients are encrypted before they're stored.** With `DATA_KEY` set, names, account numbers and QR codes are kept as AES-256-GCM, tied to their snipe. Senders' names and phone numbers are encrypted the same way, and without `DATA_KEY` the app doesn't take a phone number at all. The server refuses to start with the wrong key instead of paying the wrong person.
 - **Passkey wallets without trusting the relay.** A passkey wallet can't pay fees, so the server submits for it, but only two things: a new wallet running the known Passkey Kit code, and a transfer that matches a snipe's deposit exactly. The wallet contract checks the passkey signature itself, so the server can't move its funds. Passkey sign-in checks the site, a one-time challenge and the signature against the key used to create the wallet.
 - **Refunds to a passkey wallet take two transfers.** Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
@@ -143,7 +146,9 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 - **If Gaian fails, the sender gets the deposit back, even after we paid Gaian.** Gaian's docs don't say whether it returns a failed payment, so that refund comes from our own payout account, up to `GAIAN_REFUND_LIMIT_XLM` a day. Past the limit it waits until someone raises it or the day is over. While Gaian's answer is unclear nothing is refunded, so a family can't be paid and the sender refunded too.
 - **QR codes were tested with made-up ones.** The sample codes follow each country's format and Gaian's sandbox accepts them. Real codes from Brazil, Argentina, Peru and Colombia still need testing.
 - **Everyone who sends has their own ID check.** Each wallet gets its own Gaian user and does the check on Gaian's page. The documents never reach this server, which only keeps which Gaian user belongs to which wallet. It's checked per country before the snipe is made and again before we pay, and if Gaian turned the sender down in between, the deposit goes back.
-- **The demo lets you skip it.** With `DEMO_MODE` on, someone who hasn't done the check sends under one shared, approved test user, and the Snipes page says so. Someone Gaian rejected can't use it. With `DEMO_MODE=false` there is no shared user and nobody sends by QR code unchecked.
+- **The demo has a shared ID.** With `DEMO_MODE` on, someone who hasn't done the check can press **Use demo ID** and send under one shared, approved test user, and the Snipes page says so. Someone Gaian rejected can't use it. With `DEMO_MODE=false` there is no shared user and nobody sends by QR code unchecked.
+- **The passkey guards snipes, not the whole wallet.** Someone who fully takes over a Google account could still move funds out of that Cavos wallet without using RateSniper. A passkey wallet doesn't have that gap, because its contract only obeys the passkey.
+- **Names aren't checked.** The name on a receipt is what the sender typed, and it isn't compared with their ID check.
 - **An ID check is tied to a wallet, not a person.** Someone rejected on one wallet could try again with a new one, so a real launch would also need Gaian to spot the same person twice.
 - **We cover Gaian's fee and its rate.** The family gets exactly the amount shown at the Reflector rate that fired. Gaian's own rate is lower, by about 1% for the Philippines and Peru, 6 to 7% for Argentina and Brazil and 10% for Colombia (December 2026), and our testnet payout account pays the difference. A real service would have to price that in.
 - **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust. I kept to a custodial MPC vault for this build because it is how a hosted remittance service holds funds today, and it keeps every moving part on tools I could test end to end in two weeks. Moving deposits into an escrow (Trustless Work, for example) is the obvious next step.
@@ -182,7 +187,7 @@ The server works with an empty `.env`. With no Fystack keys it pays out from a t
 
 ### Passkeys
 
-Nothing to set up, but a passkey belongs to the domain it was made on: one from `localhost` doesn't work on the deployed site. The site's address has to be listed in the server's `CLIENT_ORIGIN`. Set `TREASURY_SECRET` on the server too, because the relay account's key is derived from it. The passkey is the wallet's only key, so deleting it means losing the wallet.
+Nothing to set up, but a passkey belongs to the domain it was made on: one from `localhost` doesn't work on the deployed site. The site's address has to be listed in the server's `CLIENT_ORIGIN`. Set `TREASURY_SECRET` on the server too, because the relay account's key is derived from it. For a passkey wallet, the passkey is the only key, so deleting it means losing the wallet. The passkey added to a Google or email account only confirms snipes, and can be replaced from the Profile page.
 
 ### Fystack (optional, sandbox only)
 
@@ -224,7 +229,7 @@ With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If 
 - `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://ratesniper.vercel.app`. Comma-separate it if you also want localhost.
 - `TREASURY_SECRET` = the `secret` from your local `server/data/treasury.json`. Free instances have no disk; without this, a new treasury is generated on every deploy.
 - `DATABASE_URL` = the **internal** URL of a Render Postgres database in the same region. The Blueprint creates one for you.
-- `SESSION_SECRET` signs logins and `DATA_KEY` encrypts recipients. Use two different random values of 32 characters or more, for example from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep a copy of `DATA_KEY`: without it the stored recipients can't be read. Both are optional.
+- `SESSION_SECRET` signs logins and `DATA_KEY` encrypts recipients and profiles. Use two different random values of 32 characters or more, for example from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep a copy of `DATA_KEY`: without it the stored recipients can't be read. Both are optional.
 - `DEMO_MODE=false` turns off the **Simulate** and **Run next month now** buttons.
 - The Fystack and Gaian variables from your local `.env`. Leave `SETTLEMENT_ADDRESS` empty, because the server has to hold that account's key to pay Gaian.
 
@@ -250,6 +255,8 @@ server/   API, worker, Reflector reader, payout adapters
   src/services/payout.ts      Fystack + treasury payouts
   src/services/local.ts       the last step of a QR payout, through Gaian
   src/services/identity.ts    each sender's own ID check with Gaian
+  src/services/confirm.ts     the passkey that confirms every snipe
+  src/services/profile.ts     sender's name, country and phone
   src/worker.ts               the once-a-minute loop
 render.yaml                   Render blueprint for the server
 ```

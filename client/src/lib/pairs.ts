@@ -31,7 +31,7 @@ export const PAIRS: PairInfo[] = [
 export const PAIR_BY_ID = Object.fromEntries(PAIRS.map((p) => [p.id, p])) as Record<Pair, PairInfo>;
 
 // the browser already knows every country and currency in the user's language
-function named(type: 'region' | 'currency', code: string) {
+export function named(type: 'region' | 'currency', code: string) {
   try {
     return new Intl.DisplayNames([getLang(), 'en'], { type }).of(code) ?? code;
   } catch {

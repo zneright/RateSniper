@@ -71,6 +71,7 @@ export async function startNextMonth(planId: string, force = false): Promise<Sni
     amount: plan.amount,
     targetRate: plan.targetRate,
     recipient: plan.recipient,
+    demoId: plan.demoId,
     floorRate: plan.floorRate,
     // each month watches for its window, then sends at the market rate
     sendBy: new Date(now.getTime() + p.windowDays * 86_400_000).toISOString(),

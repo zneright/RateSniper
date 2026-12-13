@@ -38,6 +38,8 @@ export const config = {
   demo: env('DEMO_MODE', 'true') !== 'false',
   revokedFile: dataPath('REVOKED_FILE', 'revoked.json'),
   gaianUsersFile: dataPath('GAIAN_USERS_FILE', 'gaian-users.json'),
+  profilesFile: dataPath('PROFILES_FILE', 'profiles.json'),
+  confirmFile: dataPath('CONFIRM_PASSKEYS_FILE', 'confirm-passkeys.json'),
   dataKeyFile: dataPath('DATA_KEY_FILE', 'datakey.json'),
   passkeysFile: dataPath('PASSKEYS_FILE', 'passkeys.json'),
   snipesFile: dataPath('SNIPES_FILE', 'snipes.json'),

@@ -2,10 +2,12 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { getLang, t } from '../i18n';
 import { RateChart } from '../components/RateChart';
 import { Icon } from '../components/Icon';
-import { IdCheck } from '../components/IdCheck';
+import { SendGate } from '../components/SendGate';
 import { QrField } from '../components/QrField';
 import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../components/ui';
 import { PageTitle } from './Vault';
+import type { ProfileState } from '../hooks/useProfile';
+import { getIdentity, type Identity } from '../lib/api';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { reachOf, reachSentence } from '../lib/reach';
 import { countryName, defaultPair, pairName, PAIRS, PAIR_BY_ID } from '../lib/pairs';
@@ -72,6 +74,7 @@ export function CreateSnipe({
   rates,
   qrPayouts,
   cantSign,
+  profile,
   onCreate,
 }: {
   rates: RateMap;
@@ -79,6 +82,7 @@ export function CreateSnipe({
   qrPayouts?: boolean;
   // signed in, but this browser doesn't hold the wallet key
   cantSign?: boolean;
+  profile: ProfileState;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
 }) {
   const [form, setForm] = useState<FormState>(() => {
@@ -110,6 +114,8 @@ export function CreateSnipe({
   const [windowDays, setWindowDays] = useState(10);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // open while something has to be set up first; holds what Gaian says about this sender
+  const [gate, setGate] = useState<{ identity: Identity | null } | null>(null);
 
   const info = PAIR_BY_ID[form.pair];
   const current = rates[form.pair]?.value;
@@ -160,6 +166,21 @@ export function CreateSnipe({
       return;
     }
 
+    setSaving(true);
+    setSubmitError(null);
+    try {
+      const identity = byQr ? await getIdentity() : null;
+      if (!profile.account?.passkey.set || (identity && identity.markets[form.pair] !== 'APPROVED')) return setGate({ identity });
+    } catch (err) {
+      return setSubmitError(err instanceof Error ? err.message : t('Could not create the snipe'));
+    } finally {
+      setSaving(false);
+    }
+    await send(false);
+  };
+
+  const send = async (demoId: boolean) => {
+    setGate(null);
     const recipient: Recipient =
       form.kind === 'stellar'
         ? { kind: 'stellar', address: form.address.trim() }
@@ -180,6 +201,7 @@ export function CreateSnipe({
         amount,
         targetRate: target,
         recipient,
+        demoId,
         sendBy: mode === 'send' && form.sendBy ? new Date(form.sendBy).toISOString() : undefined,
         floorRate: form.floor ? floor : undefined,
         ...(mode === 'plan' ? { kind: 'plan' as const, months, windowDays } : {}),
@@ -193,6 +215,7 @@ export function CreateSnipe({
 
   return (
     <div className="space-y-6">
+      {gate && <SendGate pair={form.pair} identity={gate.identity} state={profile} onGo={(demoId) => void send(demoId)} onCancel={() => setGate(null)} />}
       <PageTitle
         title={mode === 'alert' ? 'New rate alert' : mode === 'plan' ? 'New monthly plan' : 'New snipe'}
         action={
@@ -487,19 +510,16 @@ export function CreateSnipe({
                 />
               </Field>
             ) : byQr ? (
-              <>
-                <QrField
-                  key={form.pair}
-                  pair={form.pair}
-                  payee={payee}
-                  error={show('qr')}
-                  onChange={(qr, to) => {
-                    set('qr', qr);
-                    setPayee(to);
-                  }}
-                />
-                <IdCheck pair={form.pair} />
-              </>
+              <QrField
+                key={form.pair}
+                pair={form.pair}
+                payee={payee}
+                error={show('qr')}
+                onChange={(qr, to) => {
+                  set('qr', qr);
+                  setPayee(to);
+                }}
+              />
             ) : (
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Bank or wallet" htmlFor="bank">
@@ -601,7 +621,7 @@ export function CreateSnipe({
             </p>
           )}
           <div className="border-t border-line px-5 py-4">
-            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign}>
+            <Button type="submit" variant="primary" className="w-full" loading={saving} disabled={cantSign || (mode !== 'alert' && !profile.account)}>
               {t(mode === 'alert' ? 'Set alert' : mode === 'plan' ? 'Create plan and deposit' : 'Create and deposit')}
             </Button>
             {cantSign && (

@@ -2,10 +2,12 @@ import { TelegramAlerts } from './components/TelegramAlerts';
 import { AccountCard } from './components/AccountCard';
 import { LogoLoader } from './components/Logo';
 import { SignInDialog } from './components/SignInDialog';
+import { Welcome } from './components/Welcome';
 import { Shell } from './components/Shell';
 import { useBalances } from './hooks/useBalances';
 import { receiptId, useHashView, type View } from './hooks/useHashView';
 import { useHealth } from './hooks/useHealth';
+import { useProfile } from './hooks/useProfile';
 import { useRates } from './hooks/useRates';
 import { useSession } from './hooks/useSession';
 import { useSnipes } from './hooks/useSnipes';
@@ -13,6 +15,7 @@ import { useWallet, type LoggedInWallet } from './hooks/useWallet';
 import { t, useLang } from './i18n';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CreateSnipe } from './views/CreateSnipe';
+import { Profile } from './views/Profile';
 import { Snipes } from './views/Snipes';
 import { Vault } from './views/Vault';
 
@@ -116,7 +119,11 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
     }),
     [session.ready, session.state, session.error, session.retry],
   );
-  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate, wallet.approve);
+  const profile = useProfile(wallet.address, session.ready, wallet.approve);
+  // the first login: details, then the ID check, which can be skipped
+  const [verifying, setVerifying] = useState(false);
+  const welcome = profile.account && !profile.account.profile ? 'details' : verifying ? 'id' : null;
+  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate, profile.approve);
   const { snipes, create, simulate, cancel, fund, edit, nextMonth, pending } = snipeState;
 
   // a deposit or refund just landed, so don't wait for the next balance poll
@@ -136,6 +143,8 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
       apiStatus={apiStatus}
       watchingCount={watchingCount}
     >
+        {welcome && <Welcome step={welcome} state={profile} onSaved={() => setVerifying(Boolean(health?.payout.local))} onDone={() => setVerifying(false)} onSignOut={() => void wallet.signOut()} />}
+        {view === 'profile' && <Profile state={profile} wallet={wallet} qrPayouts={Boolean(health?.payout.local)} />}
         {view === 'vault' && (
           <Vault
             account={
@@ -160,6 +169,7 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
             rates={rates}
             qrPayouts={Boolean(health?.payout.local)}
             cantSign={wallet.needsDeviceApproval}
+            profile={profile}
             onCreate={async (draft) => {
               await create(draft);
               go('snipes');
