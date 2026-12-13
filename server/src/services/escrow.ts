@@ -114,13 +114,23 @@ export async function syncTakenBack(snipes: Snipe[]): Promise<void> {
 export const holdsEscrow = (s: Snipe) =>
   Boolean(s.deposit?.escrow && s.deposit.txHash && !s.deposit.escrow.sent && !s.refund) && ['WATCHING', 'CANCELLED', 'FAILED'].includes(s.status);
 
-// XLM that Fystack will still have to pay out for snipes sitting in the contract
-export async function escrowOwed(): Promise<number> {
-  const waiting = (await listSnipes()).filter((s) => s.deposit?.escrow && !s.deposit.escrow.released && ['AWAITING_DEPOSIT', 'WATCHING', 'EXECUTING'].includes(s.status));
-  return waiting.reduce((sum, s) => sum + Number(inContract(s)), 0);
+// XLM that Fystack still has to pay out: deposits it holds itself, and the ones in the contract,
+// which it pays from its own balance before it counts what the contract sent
+export async function stillOwed(): Promise<number> {
+  const owes = (s: Snipe) => {
+    const d = s.deposit;
+    if (!d || d.rail !== 'fystack') return false;
+    // a new escrow snipe is counted before its deposit arrives, so two at once can't both get the last of it
+    if (s.status === 'AWAITING_DEPOSIT') return Boolean(d.escrow);
+    if (!d.txHash) return false;
+    if (s.status === 'WATCHING' || s.status === 'EXECUTING') return true;
+    // refunds it hasn't sent yet. The contract pays its own
+    return Boolean(s.refundKey) && !s.refund && (!d.escrow || Boolean(d.escrow.released)) && (s.kind !== 'plan' || Boolean(s.refundXlm));
+  };
+  return (await listSnipes()).filter(owes).reduce((sum, s) => sum + Number(inContract(s)), 0);
 }
 
-// This snipe's own XLM in the contract. A plan's is the months it hasn't started.
+// This snipe's own share of its deposit. A plan's is the months it hasn't started.
 export function inContract(s: Snipe): string {
   if (s.kind !== 'plan' || !s.plan?.shares) return s.deposit!.amount;
   const left = s.plan.shares.slice(s.plan.cycle).reduce((sum, x) => sum + toStroops(x), 0n);

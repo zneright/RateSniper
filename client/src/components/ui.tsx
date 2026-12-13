@@ -187,7 +187,7 @@ export function Segmented<T extends string>({
           type="button"
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors sm:px-3.5',
+            'h-8 rounded-full px-3 max-[350px]:px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors sm:px-3.5',
             o.value === value ? 'bg-surface text-fg shadow-[0_1px_3px_rgba(12,35,64,0.12)]' : 'text-muted hover:text-fg',
           )}
         >

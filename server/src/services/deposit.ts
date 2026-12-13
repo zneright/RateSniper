@@ -11,7 +11,7 @@ import {
 import { config } from '../config.js';
 import type { Deposit, Snipe } from '../types.js';
 import { callOf, depositCall, FORWARD_TTL_MS, isPasskeyWallet, passkeyBalance, PasskeyError, rpc, submitPasskeyEscrow, submitPasskeyTransfer } from './passkey.js';
-import { depositOp, escrowContract, escrowOwed, newEscrow } from './escrow.js';
+import { depositOp, escrowContract, stillOwed, newEscrow } from './escrow.js';
 import { activeProvider, fystackSpendable, fystackVaultAddress } from './payout.js';
 import { getRate } from './reflector.js';
 import { describe, treasuryAddress, txSucceeded } from './treasury.js';
@@ -62,7 +62,7 @@ async function holder(vault: string, xlm: number): Promise<string | null> {
   const contract = await escrowContract(vault);
   if (!contract) return null;
   try {
-    const [has, owed] = await Promise.all([fystackSpendable(), escrowOwed()]);
+    const [has, owed] = await Promise.all([fystackSpendable(), stillOwed()]);
     if (has >= owed + xlm) return contract;
     console.warn(`[escrow] Fystack counts ${has} XLM and owes ${owed}, so this deposit goes to the vault. Send it some test XLM.`);
   } catch (err) {

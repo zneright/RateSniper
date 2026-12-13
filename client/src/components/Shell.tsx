@@ -71,7 +71,7 @@ export function Shell({
 
         <div className="mt-8 flex min-h-0 flex-col px-6">
           <p className="text-[12px] font-medium text-faint">{t('Markets')}</p>
-          <ul className="-mr-3 mt-2 min-h-0 space-y-1 overflow-y-auto pr-3 [scrollbar-width:thin]">
+          <ul className="-mr-3 mt-2 min-h-0 space-y-1 overflow-y-auto pr-3 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin]">
             {PAIRS.map((p) => {
               const r = rates[p.id];
               return (
@@ -98,7 +98,7 @@ export function Shell({
       <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <button onClick={() => onNavigate('home')} aria-label="RateSniper home">
-            <Logo />
+            <Logo className="max-[350px]:[&>span]:hidden" />
           </button>
           <div className="flex items-center gap-1">
             <LanguageSwitcher compact />

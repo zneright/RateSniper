@@ -137,7 +137,7 @@ function Nav({ loggedIn, onLogin }: { loggedIn: boolean; onLogin: () => void }) 
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
       <Container className="flex h-16 items-center gap-4 sm:gap-8">
         <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-label="RateSniper">
-          <Logo size="lg" />
+          <Logo size="lg" className="max-[350px]:[&>span]:hidden" />
         </a>
         <nav className="hidden items-center gap-7 text-[14px] text-muted md:flex">
           <a href="#how" onClick={scrollTo} className="hover:text-fg">
@@ -237,7 +237,7 @@ function Hero({
               </Suspense>
             </div>
           )}
-          <Converter pair={pair} onPair={onPair} rate={now} points={points} onSnipe={onSnipe} still={still} />
+          <Converter pair={pair} onPair={onPair} rate={now} points={points} onSnipe={onSnipe} still={still} loggedIn={loggedIn} />
           <PaidToast pair={pair} now={now} />
         </div>
       </Container>
@@ -246,7 +246,7 @@ function Hero({
 }
 
 // The same send / receive maths the app uses, so people can feel the idea before signing in.
-function Converter({ pair, onPair, rate, points, onSnipe, still }: { pair: Pair; onPair: (p: Pair) => void; rate?: number; points: PricePoint[]; onSnipe: () => void; still: boolean }) {
+function Converter({ pair, onPair, rate, points, onSnipe, still, loggedIn }: { pair: Pair; onPair: (p: Pair) => void; rate?: number; points: PricePoint[]; onSnipe: () => void; still: boolean; loggedIn: boolean }) {
   const card = useTilt<HTMLDivElement>(still);
   const r = range24h(points);
   const { prefix, decimals } = PAIR_BY_ID[pair];
@@ -260,7 +260,7 @@ function Converter({ pair, onPair, rate, points, onSnipe, still }: { pair: Pair;
   const extra = now !== undefined && later !== undefined ? later - now : undefined;
   // a million Colombian pesos has to fit half a phone
   const show = (n: number) => `${prefix}${formatAmount(n, n >= 100_000 ? 0 : 2)}`;
-  const big = show(later ?? now ?? 0).length > 10 ? 'text-[15px] sm:text-[20px]' : 'text-[20px]';
+  const big = show(later ?? now ?? 0).length > 10 ? 'text-[15px] sm:text-[20px]' : 'text-[20px] max-[350px]:text-[15px]';
 
   const go = () => {
     sessionStorage.setItem('rs:draft', JSON.stringify({ pair, amount, target: tgt ? tgt.toFixed(decimals) : '' }));
@@ -354,7 +354,7 @@ function Converter({ pair, onPair, rate, points, onSnipe, still }: { pair: Pair;
       <button onClick={go} className="mt-5 h-12 w-full rounded-full bg-fg text-[15px] font-semibold text-bg hover:opacity-90 press">
         {t('Set this snipe')}
       </button>
-      <p className="mt-3 text-center text-[12px] text-faint">{t('Log in to set it. Funding is free on testnet.')}</p>
+      {!loggedIn && <p className="mt-3 text-center text-[12px] text-faint">{t('Log in to set it. Funding is free on testnet.')}</p>}
     </div>
   );
 }

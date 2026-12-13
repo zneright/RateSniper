@@ -151,7 +151,16 @@ export function CreateSnipe({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      // the first problem can be a screen or two above the button
+      const formEl = e.currentTarget as HTMLFormElement;
+      requestAnimationFrame(() => {
+        const bad = formEl.querySelector<HTMLElement>('[aria-invalid="true"]');
+        bad?.scrollIntoView({ block: 'center' });
+        bad?.focus({ preventScroll: true });
+      });
+      return;
+    }
 
     if (mode === 'alert') {
       setSaving(true);
@@ -594,7 +603,7 @@ export function CreateSnipe({
             {mode !== 'alert' && form.kind === 'bank' && localPayout !== undefined && (
               <Row label="They get ≈">
                 {info.prefix}
-                {formatAmount(localPayout)}
+                {formatAmount(mode === 'plan' ? localPayout * months : localPayout)}
               </Row>
             )}
             {mode !== 'alert' && <Row label="You deposit ≈">{depositXlm !== undefined ? `${formatAmount(depositXlm)} XLM` : '—'}</Row>}
