@@ -1,40 +1,20 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { getLang, t } from '../i18n';
+import { useMemo, useState } from 'react';
+import { t } from '../i18n';
 import { Icon } from '../components/Icon';
 import { LogoLoader } from '../components/Logo';
-import { Button, Card, CardHeader, Segmented, Spinner, StatusBadge } from '../components/ui';
+import { Button, Card, CardHeader, Segmented, Spinner } from '../components/ui';
 import { PageTitle } from './Vault';
-import { EditSnipe } from '../components/EditSnipe';
-import { EscrowLine, EscrowRescue } from '../components/Escrow';
+import { EscrowRescue } from '../components/Escrow';
 import { PlanCard } from '../components/PlanCard';
+import { LiveSnipe, PROVIDER_LABEL, PastSnipe, isLive } from '../components/SnipeRow';
 import type { SnipeEdit } from '../lib/api';
 import { useWeekHistories } from '../hooks/useWeekHistories';
-import { reachOf, reachShort } from '../lib/reach';
-import type { PricePoint } from '../lib/types';
-import {
-  REASON_LABEL,
-  describeRecipient,
-  formatAmount,
-  formatLocal,
-  formatDateTime,
-  formatPct,
-  formatRate,
-  formatSavings,
-  localPending,
-  savingsOf,
-  shortAddress,
-  timeAgo,
-} from '../lib/format';
-import type { EscrowRef, PayoutReceipt, RateMap, Snipe } from '../lib/types';
+import { formatRate, shortAddress } from '../lib/format';
+import type { EscrowRef, RateMap, Snipe } from '../lib/types';
 
 type Filter = 'all' | 'watching' | 'executed';
 
 type DemoResult = { ok: true; snipe: Snipe; seconds: number } | { ok: false; message: string };
-
-const PROVIDER_LABEL = {
-  fystack: 'Fystack MPC',
-  'stellar-testnet': 'Testnet treasury',
-} as const;
 
 export function Snipes({
   snipes,
@@ -79,22 +59,27 @@ export function Snipes({
   const sorted = useMemo(() => [...snipes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [snipes]);
   // plans get their own cards; their monthly snipes stay in the list like any other
   const plans = sorted.filter((s) => s.kind === 'plan');
-  const rows = sorted.filter((s) => s.kind !== 'plan').filter((s) =>
-    filter === 'all' ? true : filter === 'watching' ? s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING' || s.status === 'EXECUTING' : s.status === 'EXECUTED' || s.status === 'FAILED' || s.status === 'CANCELLED' || s.status === 'ALERTED',
-  );
+  const rows = sorted.filter((s) => s.kind !== 'plan');
+  const live = filter === 'executed' ? [] : rows.filter(isLive);
+  const past = filter === 'watching' ? [] : rows.filter((s) => !isLive(s));
   const nextUp = sorted.find((s) => s.status === 'WATCHING' && s.kind !== 'alert');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').length;
   // a week of history per pair, for the "reached N times" line on watching snipes
   const week = useWeekHistories(snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').map((s) => s.pair));
 
   const [editing, setEditing] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [firing, setFiring] = useState(false);
+  const monthsOf = (s: Snipe) => plans.find((p) => p.id === s.planId)?.plan?.months;
 
   const simulate = async (id: string) => {
     setDemo(null);
+    setFiring(true);
     const started = performance.now();
     try {
       const snipe = await onSimulate(id);
       if (snipe.status === 'ALERTED') return;
+      setOpen(id);
       const seconds = (performance.now() - started) / 1000;
       setDemo(
         snipe.status === 'EXECUTED'
@@ -103,6 +88,8 @@ export function Snipes({
       );
     } catch (err) {
       setDemo({ ok: false, message: err instanceof Error ? err.message : t('Simulation failed') });
+    } finally {
+      setFiring(false);
     }
   };
 
@@ -130,20 +117,20 @@ export function Snipes({
           <Button
             variant="primary"
             disabled={!nextUp || pending !== null}
-            loading={pending !== null && pending === nextUp?.id}
+            loading={firing && pending === nextUp?.id}
             onClick={() => nextUp && simulate(nextUp.id)}
           >
             {t('Simulate rate hit')}
           </Button>
         </div>
 
-        {pending && (
+        {firing && (
           <div className="flex items-center gap-2 border-t border-line px-5 py-3 text-[13px] text-muted">
             <Spinner /> {payoutProvider ? t('Executing payout via {provider}…', { provider: PROVIDER_LABEL[payoutProvider] }) : t('Executing payout…')}
           </div>
         )}
 
-        {!pending && demo && (
+        {!firing && demo && (
           <div className="border-t border-line px-5 py-3 text-[13px]">
             {demo.ok ? (
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -189,7 +176,7 @@ export function Snipes({
       <Card>
         <CardHeader
           title="All snipes"
-          description={t('{w} watching · {d} done', { w: watchingCount, d: snipes.length - watchingCount })}
+          description={t('{w} watching · {d} done', { w: watchingCount, d: rows.filter((s) => !isLive(s)).length })}
           action={
             <Segmented<Filter>
               value={filter}
@@ -218,7 +205,7 @@ export function Snipes({
           <div className="flex justify-center px-5 py-14">
             <LogoLoader label={t('Loading snipes')} />
           </div>
-        ) : rows.length === 0 ? (
+        ) : live.length + past.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <p className="text-sm">{snipes.length ? t('Nothing here') : t('No snipes yet')}</p>
             <p className="mt-1 text-[13px] text-muted">
@@ -231,337 +218,41 @@ export function Snipes({
             )}
           </div>
         ) : (
-          <ul className="divide-y divide-line">
-            {rows.map((s) => (
-              <li key={s.id} className="px-5 py-5 transition-colors hover:bg-raised/40">
-                <div className="flex items-start gap-4">
-                  <span className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-raised text-[12px] font-semibold text-muted sm:flex">
-                    {s.pair.split('/')[1]}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                      <div className="min-w-0">
-                        {s.kind === 'alert' ? (
-                          <>
-                            <p className="flex items-center gap-2 text-[17px] font-semibold tracking-tight">
-                              <Icon name="bell" className="size-4 text-accent" /> {t('Rate alert')}
-                            </p>
-                            <p className="mt-0.5 text-[13px] text-muted">{t('Message only, nothing is sent')}</p>
-                          </>
-                        ) : (
-                          <>
-                        <p className="num text-[17px] font-semibold tracking-tight">
-                          {formatAmount(s.amount)} <span className="text-[14px] font-medium text-muted">USDC</span>
-                        </p>
-                        <p className="mt-0.5 truncate text-[13px] text-muted">
-                          {t('to')}{' '}
-                          <span className={s.recipient.kind === 'stellar' ? 'font-mono text-[12px] text-fg' : 'text-fg'}>
-                            {describeRecipient(s.recipient)}
-                          </span>
-                        </p>
-                          </>
-                        )}
-                      </div>
-                      <StatusBadge status={s.status} />
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-baseline gap-x-2 text-[13px]">
-                      {s.month && (
-                        <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent">
-                          {plans.find((p) => p.id === s.planId)?.plan
-                            ? t('Month {m} of {n}', { m: s.month, n: plans.find((p) => p.id === s.planId)!.plan!.months })
-                            : t('Month {m}', { m: s.month })}
-                        </span>
-                      )}
-                      <span className="text-muted">{s.pair}</span>
-                      <span className="num font-medium">≥ {formatRate(s.pair, s.targetRate)}</span>
-                      <SafetyNets snipe={s} />
-                      <span className="num ml-auto text-[12px] text-faint">
-                        {formatDateTime(s.createdAt)}
-                        {s.editedAt && ` · ${t('edited')}`}
-                      </span>
-                    </div>
-
-                    {s.status === 'WATCHING' && <Progress snipe={s} rate={rates[s.pair]?.value} week={week[s.pair]} />}
-
-                    {s.kind !== 'alert' && <Timeline snipe={s} />}
-
-                    <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-                      <div className="min-w-0 text-[13px] text-muted">
-                        <Result snipe={s} busy={pending === s.id} />
-                        {!s.planId && <EscrowLine snipe={s} disabled={pending !== null} onTakeBack={onTakeBack} />}
-                      </div>
-                      {(s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING') && (
-                        <div className="flex gap-2">
-                          {s.status === 'AWAITING_DEPOSIT' ? (
-                            <Button size="sm" variant="primary" loading={pending === s.id} disabled={pending !== null} onClick={() => onFund(s.id)}>
-                              {t('Deposit')}
-                            </Button>
-                          ) : (
-                            demoMode && (
-                            <Button size="sm" loading={pending === s.id} disabled={pending !== null} onClick={() => simulate(s.id)}>
-                              {t('Simulate')}
-                            </Button>
-                            )
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={pending !== null}
-                            aria-expanded={editing === s.id}
-                            onClick={() => setEditing(editing === s.id ? null : s.id)}
-                          >
-                            {t('Edit')}
-                          </Button>
-                          <Button size="sm" variant="ghost" disabled={pending !== null} onClick={() => onCancel(s.id)}>
-                            {t('Cancel')}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-
-                    {editing === s.id && (s.status === 'AWAITING_DEPOSIT' || s.status === 'WATCHING') && (
-                      <EditSnipe snipe={s} rate={rates[s.pair]?.value} onSave={(patch) => onEdit(s.id, patch)} onClose={() => setEditing(null)} />
-                    )}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            {live.length > 0 && (
+              <ul className="divide-y divide-line">
+                {live.map((s) => (
+                  <LiveSnipe
+                    key={s.id}
+                    snipe={s}
+                    months={monthsOf(s)}
+                    rate={rates[s.pair]?.value}
+                    week={week[s.pair]}
+                    pending={pending}
+                    editing={editing === s.id}
+                    onEditToggle={() => setEditing(editing === s.id ? null : s.id)}
+                    onEdit={(patch) => onEdit(s.id, patch)}
+                    onFund={() => void onFund(s.id)}
+                    onSimulate={demoMode ? () => void simulate(s.id) : undefined}
+                    onCancel={() => void onCancel(s.id)}
+                    onTakeBack={onTakeBack}
+                  />
+                ))}
+              </ul>
+            )}
+            {past.length > 0 && (
+              <>
+                {live.length > 0 && <h3 className="border-y border-line bg-raised/40 px-5 py-2 text-[13px] font-medium text-muted">{t('History')}</h3>}
+                <ul className="divide-y divide-line">
+                  {past.map((s) => (
+                    <PastSnipe key={s.id} snipe={s} months={monthsOf(s)} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} />
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
         )}
       </Card>
-    </div>
-  );
-}
-
-// How far the rate has travelled from where it was when the snipe was set to the target.
-function Progress({ snipe: s, rate, week }: { snipe: Snipe; rate?: number; week?: PricePoint[] }) {
-  if (!rate) return null;
-  const reach = week ? reachOf(week, s.targetRate) : null;
-  const start = s.createdRate ?? rate;
-  const span = s.targetRate - start;
-  const pct = span <= 0 ? 100 : Math.max(0, Math.min(100, ((rate - start) / span) * 100));
-  const gap = ((s.targetRate - rate) / rate) * 100;
-  return (
-    <div className="mt-3">
-      <div className="h-1.5 overflow-hidden rounded-full bg-raised">
-        <div
-          className={`h-full rounded-full transition-[width] duration-700 ${gap <= 0 ? 'bg-positive' : 'bg-accent'}`}
-          style={{ width: `${Math.max(pct, 3)}%` }}
-        />
-      </div>
-      <p className="num mt-1.5 text-[12px] text-muted">
-        {gap <= 0 ? (
-          <span className="text-positive">{t('At target, fires on the next check')}</span>
-        ) : (
-          <>
-            {t('Now {rate}', { rate: formatRate(s.pair, rate) })} · {t('{pct} to go', { pct: formatPct(gap) })}
-            {reach && <span className="text-faint"> · {reachShort(reach)}</span>}
-          </>
-        )}
-      </p>
-    </div>
-  );
-}
-
-const STEPS = ['Funded', 'Watching', 'Paid'];
-
-function Timeline({ snipe: s }: { snipe: Snipe }) {
-  if (s.status === 'CANCELLED' || s.status === 'FAILED') return null;
-  // a QR payout has one more stop: their account
-  const last = s.recipient.kind === 'bank' && Boolean(s.recipient.qr) && s.local?.status !== 'FAILED';
-  const reached =
-    s.status === 'AWAITING_DEPOSIT' ? 0 : s.status === 'WATCHING' ? 2 : s.status === 'EXECUTING' ? 2 : localPending(s) || s.local?.status === 'COMPLETED' ? 4 : 3;
-  const labels = [...(s.deposit?.txHash || s.status === 'AWAITING_DEPOSIT' ? STEPS : ['Created', 'Watching', 'Paid']), ...(last ? ['Received'] : [])];
-  return (
-    <ol className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[11px] font-medium sm:gap-x-2">
-      {labels.map((label, i) => {
-        const done = i < reached;
-        const current = i === reached - 1 && (s.status !== 'EXECUTED' || localPending(s));
-        return (
-          <li key={label} className="flex items-center gap-1.5 sm:gap-2">
-            {i > 0 && <span className={`h-px sm:w-8 ${labels.length > 3 ? 'w-2' : 'w-5'} ${done ? 'bg-accent/50' : 'bg-line-strong'}`} />}
-            <span className={`flex items-center gap-1 sm:gap-1.5 ${done ? 'text-fg' : 'text-faint'}`}>
-              <span
-                className={`flex size-4 items-center justify-center rounded-full ${
-                  done ? (current ? 'bg-info/15 text-info' : 'bg-accent text-white') : 'border border-line-strong'
-                }`}
-              >
-                {done && !current && <Icon name="check" className="size-2.5" />}
-                {current && <span className="size-1.5 animate-pulse rounded-full bg-info" />}
-              </span>
-              {t(label)}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function SafetyNets({ snipe: s }: { snipe: Snipe }) {
-  if (s.floorRate === undefined && !s.sendBy) return null;
-  const parts = [
-    s.floorRate !== undefined && t('or ≤ {rate}', { rate: formatRate(s.pair, s.floorRate) }),
-    s.sendBy &&
-      t('by {date}', { date: new Date(s.sendBy).toLocaleString(getLang() === 'fil' ? 'fil-PH' : getLang(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }),
-  ].filter(Boolean);
-  return <span className="num text-[12px] text-muted">{parts.join(' · ')}</span>;
-}
-
-function SavingsLine({ snipe }: { snipe: Snipe }) {
-  const sv = savingsOf(snipe);
-  if (!sv || Math.abs(sv.pct) < 0.005) return null;
-  return <div className={`num text-xs ${sv.pct >= 0 ? 'text-positive' : 'text-negative'}`}>{formatSavings(sv)}</div>;
-}
-
-const xlm = (amount: string) => `${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM`;
-
-function TxLink({ href, children }: { href?: string; children: ReactNode }) {
-  if (!href) return <>{children}</>;
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-      {children} ↗
-    </a>
-  );
-}
-
-function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
-  const d = s.deposit;
-  if (s.status === 'AWAITING_DEPOSIT') {
-    return busy ? (
-      <span className="flex items-center gap-2">
-        <Spinner className="size-3" /> {t('Signing and sending deposit…')}
-      </span>
-    ) : (
-      <span>{t('Deposit {amount} to go live', { amount: d ? xlm(d.amount) : '' })}</span>
-    );
-  }
-  if (s.status === 'WATCHING') {
-    if (s.kind === 'alert') return <span className="text-xs text-faint">{t('Watching every minute')}</span>;
-    return d?.txHash ? (
-      <span className="text-xs">
-        <TxLink href={d.explorerUrl}>{t('Funded {amount}', { amount: xlm(d.amount) })}</TxLink>
-      </span>
-    ) : null;
-  }
-  if (s.status === 'EXECUTING') return <span>{s.kind === 'alert' ? t('Sending alert…') : t('Paying out…')}</span>;
-  if (s.status === 'ALERTED') {
-    return (
-      <span className="text-xs">
-        {t('Went off at')} <span className="num font-medium text-fg">{formatRate(s.pair, s.executedRate)}</span>
-        {s.executedAt && <> · {timeAgo(s.executedAt)}</>}
-      </span>
-    );
-  }
-  if (s.status === 'CANCELLED') {
-    const r = s.refund;
-    return (
-      <div className="space-y-1 text-xs">
-        <div className="text-faint">{t('Cancelled')}{s.cancelledAt && <> · {timeAgo(s.cancelledAt)}</>}</div>
-        {r || d?.txHash ? (
-          <RefundLine refund={r} note={s.error && t(s.error)} />
-        ) : (
-          s.error && <span className="text-faint">{t(s.error)}</span>
-        )}
-      </div>
-    );
-  }
-  if (s.status === 'FAILED') {
-    return (
-      <div className="space-y-1">
-        <span className="line-clamp-2 text-negative" title={s.error}>
-          {t(s.error ?? 'Payout failed')}
-        </span>
-        {s.refundKey && <RefundLine refund={s.refund} />}
-      </div>
-    );
-  }
-  if (s.status !== 'EXECUTED') return <span className="text-faint">—</span>;
-
-  const p = s.payout;
-  return (
-    <div className="space-y-1">
-      <div className="whitespace-nowrap">
-        {s.triggerReason && s.triggerReason !== 'target' && (
-          <span className={s.triggerReason === 'stop-loss' ? 'text-negative' : 'text-warn'}>{t(REASON_LABEL[s.triggerReason])} </span>
-        )}
-        @ <span className="num text-fg">{formatRate(s.pair, s.executedRate)}</span>
-        {s.executedAt && <> · {timeAgo(s.executedAt)}</>}
-        {s.triggeredBy === 'demo' && <span className="ml-1.5 text-[11px] text-faint">{t('demo')}</span>}
-      </div>
-      <SavingsLine snipe={s} />
-      {p && (
-        <div className="flex flex-wrap items-center gap-x-2 text-xs">
-          {p.status === 'SUCCESS' && (
-            <a href={`#/r/${s.id}`} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
-              {t('Receipt')}
-            </a>
-          )}
-          {p.explorerUrl ? (
-            <a href={p.explorerUrl} target="_blank" rel="noreferrer" className="font-mono text-accent hover:underline">
-              {p.txHash?.slice(0, 10)}… ↗
-            </a>
-          ) : (
-            <span className="text-warn">{p.status === 'PENDING' ? t('Pending') : p.reference}</span>
-          )}
-          <span className="text-faint">
-            {p.amount !== '—' && `${Number(p.amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${p.asset} · `}
-            {t(PROVIDER_LABEL[p.provider])}
-          </span>
-        </div>
-      )}
-      {s.local || localPending(s) ? <LocalLine snipe={s} /> : null}
-      {p?.note && (
-        <p className="line-clamp-2 text-xs text-faint" title={p.note}>
-          {p.note}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function LocalLine({ snipe: s }: { snipe: Snipe }) {
-  const l = s.local;
-  if (l?.status === 'COMPLETED') {
-    return (
-      <p className="num text-xs">
-        <span className="text-positive">{t("{amount} completed in Gaian's sandbox", { amount: formatLocal(s.pair, l.amount) })}</span>
-        {l.explorerUrl && (
-          <>
-            {' · '}
-            <TxLink href={l.explorerUrl}>{t('Payment to Gaian')}</TxLink>
-          </>
-        )}
-        {l.sharedId && <span className="block text-faint">{t('Sent under the shared test ID')}</span>}
-      </p>
-    );
-  }
-  if (l?.status === 'HELD') {
-    return <p className="text-xs text-warn">{t("Gaian couldn't finish this payment. We're checking it, then your deposit comes back.")}</p>;
-  }
-  if (l?.status === 'FAILED') {
-    return (
-      <p className="text-xs text-warn" title={l.error}>
-        {t("Gaian couldn't finish this payment, so treat that part as simulated.")}
-      </p>
-    );
-  }
-  return (
-    <p className="flex items-center gap-2 text-xs text-muted">
-      <Spinner className="size-3" /> {t('Gaian is paying your family…')}
-    </p>
-  );
-}
-
-function RefundLine({ refund, note }: { refund?: PayoutReceipt; note?: string }) {
-  return (
-    <div className="text-xs">
-      {refund?.status === 'SUCCESS' ? (
-        <TxLink href={refund.explorerUrl}>{t(refund.reference === 'taken-back' ? 'You took back {amount}' : 'Refunded {amount}', { amount: xlm(refund.amount) })}</TxLink>
-      ) : (
-        <span className="text-warn">{refund ? t('Refund pending') : (note ?? t('Refund queued'))}</span>
-      )}
     </div>
   );
 }

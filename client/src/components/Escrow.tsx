@@ -11,7 +11,7 @@ export function EscrowLine({ snipe, disabled, onTakeBack }: { snipe: Snipe; disa
   const e = snipe.deposit?.escrow;
   if (!e || !snipe.deposit?.txHash || e.released || snipe.refund) return null;
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
       <a href={explorerContractUrl(e.contract)} target="_blank" rel="noreferrer" className="text-accent hover:underline">
         {t('Held by a smart contract')} ↗
       </a>

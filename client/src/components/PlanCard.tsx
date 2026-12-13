@@ -66,7 +66,8 @@ export function PlanCard({
         })}
       </ol>
 
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="space-y-1">
         <p className="text-[13px] text-muted">
           {plan.status === 'AWAITING_DEPOSIT'
             ? t('Deposit {amount} for all {n} months to start', { amount: plan.deposit ? `${Number(plan.deposit.amount).toLocaleString('en-US', { maximumFractionDigits: 2 })} XLM` : '', n: p.months })
@@ -81,6 +82,7 @@ export function PlanCard({
                     : t('{paid} of {n} paid, wrapping up', { paid, n: p.months })}
         </p>
         <EscrowLine snipe={plan} disabled={busy} onTakeBack={onTakeBack} />
+        </div>
         {(plan.status === 'AWAITING_DEPOSIT' || active) && (
           <div className="flex gap-2">
             {plan.status === 'AWAITING_DEPOSIT' ? (
