@@ -122,7 +122,17 @@ Waiting for USD/PHP to move is no fun in a five-minute review. Log in, fund the 
 | **Fystack** | The payout wallet. An MPC wallet in the Fystack sandbox sends each payout with a per-snipe idempotency key. A policy rule auto-approves small testnet payouts, so nobody has to click Approve. |
 | **Gaian** (API v2) | Local payouts by QR code in five countries. Quote, order, a path payment from XLM to the exact USDC on Stellar testnet, then verify and poll until the order completes. |
 
-Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`. Storage is Postgres when `DATABASE_URL` is set, and plain JSON files in `server/data/` when it isn't, so you can run it locally without a database.
+The rest of the stack:
+
+| Part | Built with |
+|---|---|
+| **Client** | React 19, Vite 8, TypeScript, Tailwind CSS 4, `@stellar/stellar-sdk`, three.js (3D on the landing page), jsQR (reads QR pictures in the browser), SimpleWebAuthn (passkey prompts) |
+| **Server** | Node 22, Express 5, TypeScript, node-cron, `@stellar/stellar-sdk`, `@fystack/sdk`, `pg` |
+| **Smart contract** | Rust and `soroban-sdk` 26 |
+| **Alerts** | Telegram Bot API |
+| **Hosting** | Vercel for the client, Render for the server and Postgres |
+
+Storage is Postgres when `DATABASE_URL` is set, and plain JSON files in `server/data/` when it isn't, so you can run it locally without a database.
 
 ### The escrow contract
 
