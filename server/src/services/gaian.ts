@@ -60,7 +60,7 @@ export const refusedBy = (r: GaianReply) => !r.ok && [400, 402, 403, 404, 422].i
 // code still counts: it passed its own checksum.
 export async function checkQr(text: string, pair: Pair): Promise<QrPayee> {
   const qr = readQr(text, pair);
-  const r = await gaian('POST', '/api/v2/parseQr', { qrString: text.trim(), userId: config.gaian.userId });
+  const r = await gaian('POST', '/api/v2/parseQr', { qrString: text.trim(), ...(config.gaian.userId && { userId: config.gaian.userId }) });
   if (r.data?.isValid === false || /^QR_/.test(r.code ?? '')) throw new QrError("Our payout partner can't pay this QR code");
   // QR Ph carries the real account and name. Elsewhere the code may only hold a reference,
   // and Gaian looks up who is behind it.

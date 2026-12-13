@@ -37,6 +37,7 @@ export const config = {
   // the "simulate" and "next month now" buttons. Off for anything real
   demo: env('DEMO_MODE', 'true') !== 'false',
   revokedFile: dataPath('REVOKED_FILE', 'revoked.json'),
+  gaianUsersFile: dataPath('GAIAN_USERS_FILE', 'gaian-users.json'),
   dataKeyFile: dataPath('DATA_KEY_FILE', 'datakey.json'),
   passkeysFile: dataPath('PASSKEYS_FILE', 'passkeys.json'),
   snipesFile: dataPath('SNIPES_FILE', 'snipes.json'),
@@ -102,7 +103,8 @@ export const config = {
   gaian: {
     apiKey: env('GAIAN_API_KEY'),
     apiSecret: env('GAIAN_API_SECRET'),
-    // a sandbox user that passed their ID check
+    // A sandbox user that passed the ID check. Only used with DEMO_MODE on, for senders who
+    // haven't done their own.
     userId: env('GAIAN_USER_ID'),
     // Refunds we pay ourselves when Gaian took the money and failed, per 24 hours.
     // Past this they wait until someone raises it or the day is over.
@@ -110,7 +112,8 @@ export const config = {
   },
 };
 
-export const gaianConfigured = Boolean(config.gaian.apiKey && config.gaian.apiSecret && config.gaian.userId);
+// without the demo nobody sends under the shared user, so it isn't needed
+export const gaianConfigured = Boolean(config.gaian.apiKey && config.gaian.apiSecret && (config.gaian.userId || !config.demo));
 
 export const fystackConfigured = Boolean(
   config.fystack.apiKey && config.fystack.apiSecret && config.fystack.workspaceId && config.fystack.walletId,

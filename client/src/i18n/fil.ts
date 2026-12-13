@@ -515,6 +515,21 @@ const dict: Record<string, string> = {
   "Your family was paid": "Nabayaran na ang pamilya mo",
   "{amount} through Gaian's sandbox. No real money moved.": "{amount} sa sandbox ng Gaian. Walang totoong perang gumalaw.",
   "Local payout": "Bayad sa lokal na pera",
+  "Your ID is checked for {country}": "Na-check na ang ID mo para sa {country}",
+  "Your ID check wasn't accepted for {country}": "Hindi tinanggap ang ID check mo para sa {country}",
+  "You can't send there by QR code. A Stellar address still works.": "Hindi ka makakapagpadala roon gamit ang QR code. Puwede pa rin ang Stellar address.",
+  "Waiting for your ID check": "Hinihintay ang ID check mo",
+  "Your ID check": "Ang ID check mo",
+  "Optional on this demo. Skip it and your payment goes out under a shared test ID.": "Opsyonal ito sa demo. Kung lalaktawan mo, ipapadala ang bayad mo gamit ang pinagsasaluhang test ID.",
+  "Needed once before you can send by QR code.": "Isang beses lang itong kailangan bago ka makapagpadala gamit ang QR code.",
+  "Open the check": "Buksan ang check",
+  "Start ID check": "Simulan ang ID check",
+  "This is a test check. Pick a test result and use a sample document, never your real ID.": "Test lang ang check na ito. Pumili ng test result at gumamit ng sample na dokumento, huwag kailanman ang totoong ID mo.",
+  "Sent under the shared test ID": "Ipinadala gamit ang pinagsasaluhang test ID",
+  "Couldn't look up your ID check just now. Try again in a minute.": "Hindi namin makita ang ID check mo ngayon. Subukan ulit pagkalipas ng isang minuto.",
+  "Couldn't start your ID check just now. Try again in a minute.": "Hindi namin masimulan ang ID check mo ngayon. Subukan ulit pagkalipas ng isang minuto.",
+  "Your ID check wasn't accepted for this country, so you can't send there by QR code.": "Hindi tinanggap ang ID check mo para sa bansang ito, kaya hindi ka makakapagpadala roon gamit ang QR code.",
+  "Finish your ID check before sending by QR code.": "Tapusin ang ID check mo bago magpadala gamit ang QR code.",
 };
 
 export default dict;

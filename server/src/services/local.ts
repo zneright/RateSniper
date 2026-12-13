@@ -3,6 +3,7 @@ import { Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stel
 import { config, gaianConfigured } from '../config.js';
 import { getSnipe, listSnipes, updateLocal } from '../store.js';
 import { PAIR_INFO, type LocalPayout, type Snipe } from '../types.js';
+import { IdentityError, senderFor } from './identity.js';
 import { gaian, refusedBy, STELLAR_CHAIN, type GaianReply } from './gaian.js';
 import { explorerTx } from './payout.js';
 import { describe, neverLanded, settlementKey, submitTx, txSucceeded } from './treasury.js';
@@ -133,6 +134,15 @@ async function pay(s: Snipe, previous: string | undefined) {
   const key = await settlementKey();
   if (!key) return void (await fail(s, l, 'No key for the payout account'));
 
+  // looked up now, not when the snipe was made: a check can pass or be turned down in between
+  let sender: Awaited<ReturnType<typeof senderFor>>;
+  try {
+    sender = await senderFor(s.owner, s.pair);
+  } catch (err) {
+    if (!(err instanceof IdentityError) || (err.unknown && !tooOld(l))) throw err;
+    return void (await giveBack(s, l, err.message));
+  }
+
   // exactly what the snipe promised at the rate it fired
   const { quote: currency } = PAIR_INFO[s.pair];
   const amount = Math.round(s.amount * s.executedRate! * 100) / 100;
@@ -141,7 +151,7 @@ async function pay(s: Snipe, previous: string | undefined) {
     amount,
     chainId: STELLAR_CHAIN,
     settlementCurrency: 'USDC',
-    userId: config.gaian.userId,
+    userId: sender.userId,
     fromAddress: key.publicKey(),
   });
   if (!quote.ok) return stop(quote);
@@ -160,6 +170,7 @@ async function pay(s: Snipe, previous: string | undefined) {
     ...l,
     amount,
     currency,
+    sharedId: sender.shared || undefined,
     rate: Number(q.exchangeRate),
     feeUsd: Math.max(0, Math.round((Number(q.settlementAmount) - Number(q.settlementBaseUsd)) * 100) / 100),
     usdc: q.settlementAmount,

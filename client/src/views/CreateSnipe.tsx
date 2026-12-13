@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { getLang, t } from '../i18n';
 import { RateChart } from '../components/RateChart';
 import { Icon } from '../components/Icon';
+import { IdCheck } from '../components/IdCheck';
 import { QrField } from '../components/QrField';
 import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../components/ui';
 import { PageTitle } from './Vault';
@@ -486,16 +487,19 @@ export function CreateSnipe({
                 />
               </Field>
             ) : byQr ? (
-              <QrField
-                key={form.pair}
-                pair={form.pair}
-                payee={payee}
-                error={show('qr')}
-                onChange={(qr, to) => {
-                  set('qr', qr);
-                  setPayee(to);
-                }}
-              />
+              <>
+                <QrField
+                  key={form.pair}
+                  pair={form.pair}
+                  payee={payee}
+                  error={show('qr')}
+                  onChange={(qr, to) => {
+                    set('qr', qr);
+                    setPayee(to);
+                  }}
+                />
+                <IdCheck pair={form.pair} />
+              </>
             ) : (
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field label="Bank or wallet" htmlFor="bank">

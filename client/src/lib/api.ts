@@ -66,6 +66,15 @@ export const getRateHistory = (pair: Pair, range: HistoryRange) =>
 
 export const checkQr = (qr: string, pair: Pair) => api<QrPayee>('/api/qr', { method: 'POST', body: JSON.stringify({ qr, pair }), timeoutMs: 30_000 });
 
+export type IdStatus = 'NOT_STARTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export interface Identity {
+  markets: Partial<Record<Pair, IdStatus>>;
+  // the demo lets you send under a shared test ID until you've done your own check
+  shared: boolean;
+}
+export const getIdentity = () => api<Identity>('/api/identity', { timeoutMs: 30_000 });
+export const startIdCheck = () => api<{ url: string | null }>('/api/identity', { method: 'POST', timeoutMs: 45_000 });
+
 export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${encodeURIComponent(owner)}`);
 
 export const createSnipe = (owner: string, draft: SnipeDraft) =>

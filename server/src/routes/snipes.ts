@@ -8,6 +8,7 @@ import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
 import { checkQr } from '../services/gaian.js';
+import { IdentityError, senderFor } from '../services/identity.js';
 import { QrError, readQr } from '../services/qr.js';
 import { isWallet, NotSent, relayAddress } from '../services/passkey.js';
 import { settlementAddress } from '../services/treasury.js';
@@ -133,6 +134,18 @@ async function resolveQr(r: Recipient, pair: Pair): Promise<Recipient | string> 
     },
   );
 }
+// Says no before the deposit, not after it. On the demo a lookup that fails is let through:
+// the payout asks again, and returns the deposit if the answer is no.
+async function idProblem(owner: string, r: Recipient, pair: Pair): Promise<{ status: number; error: string; code: 'id-check' } | undefined> {
+  if (r.kind !== 'bank' || !r.qr) return undefined;
+  try {
+    await senderFor(owner, pair);
+  } catch (err) {
+    if (!(err instanceof IdentityError)) throw err;
+    if (err.unknown && config.demo) return undefined;
+    return { status: err.unknown ? 503 : 403, error: err.message, code: 'id-check' };
+  }
+}
 async function paysVault(r: Recipient) {
   if (r.kind !== 'stellar') return false;
   // the vault is the one that matters; not knowing the others is no reason to turn someone away
@@ -172,6 +185,8 @@ snipesRouter.post('/', async (req, res, next) => {
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
     const recipient = await resolveQr(parsed.recipient, parsed.pair);
     if (typeof recipient === 'string') return void res.status(400).json({ error: recipient });
+    const refused = await idProblem(parsed.owner, recipient, parsed.pair);
+    if (refused) return void res.status(refused.status).json({ error: refused.error, code: refused.code });
     const open = (await listSnipes()).filter((s) => s.owner === parsed.owner && (s.status === 'WATCHING' || s.status === 'AWAITING_DEPOSIT'));
     if (open.length >= MAX_OPEN) return void res.status(409).json({ error: 'You have 50 snipes open. Cancel one before adding another.' });
     // best effort: a missing reference rate only means no savings line later
@@ -226,6 +241,8 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
     const recipient = has('recipient') ? await resolveQr(parsed.recipient, snipe.pair) : snipe.recipient;
     if (typeof recipient === 'string') return void res.status(400).json({ error: recipient });
+    const refused = has('recipient') ? await idProblem(snipe.owner, recipient, snipe.pair) : undefined;
+    if (refused) return void res.status(refused.status).json({ error: refused.error, code: refused.code });
     // last, so an approval isn't used up by an edit that was going to be refused anyway
     if (!sameRecipient(recipient, snipe.recipient) && !(await approvedBy(snipe.owner, body.proof))) return void res.status(403).json(NEEDS_APPROVAL);
     const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {

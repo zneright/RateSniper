@@ -523,6 +523,7 @@ function LocalLine({ snipe: s }: { snipe: Snipe }) {
             <TxLink href={l.explorerUrl}>{t('Payment to Gaian')}</TxLink>
           </>
         )}
+        {l.sharedId && <span className="block text-faint">{t('Sent under the shared test ID')}</span>}
       </p>
     );
   }

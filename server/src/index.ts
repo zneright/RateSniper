@@ -5,6 +5,7 @@ import { usingDb } from './db.js';
 import { ensureStore, sealStored } from './store.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
+import { identityRouter } from './routes/identity.js';
 import { passkeyRouter } from './routes/passkey.js';
 import { qrRouter } from './routes/qr.js';
 import { ratesRouter } from './routes/rates.js';
@@ -34,12 +35,14 @@ app.use('/api', writeLimit(rateLimit('write', 60, 10 * 60_000)));
 app.use('/api/auth', rateLimit('sign-in', 30, 10 * 60_000));
 // each new wallet costs the relay a network fee
 app.use('/api/passkey/wallets', rateLimit('wallet', 6, 60 * 60_000));
+app.use('/api/identity', writeLimit(rateLimit('ID check', 15, 10 * 60_000)));
 app.use('/api/passkey', rateLimit('passkey', 150, 10 * 60_000));
 app.use('/api/telegram', writeLimit(rateLimit('Telegram', 15, 10 * 60_000)));
 app.use(/^\/api\/snipes\/[^/]+\/(simulate|next-month)$/, rateLimit('demo payout', 12, 10 * 60_000));
 
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
+app.use('/api/identity', identityRouter);
 app.use('/api/passkey', passkeyRouter);
 app.use('/api/qr', qrRouter);
 app.use('/api/rates', ratesRouter);

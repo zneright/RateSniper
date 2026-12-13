@@ -142,7 +142,9 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 - **The local payout is a sandbox order.** Gaian's sandbox runs the whole order and reports it completed, but nothing reaches a real bank account or wallet.
 - **If Gaian fails, the sender gets the deposit back, even after we paid Gaian.** Gaian's docs don't say whether it returns a failed payment, so that refund comes from our own payout account, up to `GAIAN_REFUND_LIMIT_XLM` a day. Past the limit it waits until someone raises it or the day is over. While Gaian's answer is unclear nothing is refunded, so a family can't be paid and the sender refunded too.
 - **QR codes were tested with made-up ones.** The sample codes follow each country's format and Gaian's sandbox accepts them. Real codes from Brazil, Argentina, Peru and Colombia still need testing.
-- **One approved test user.** Gaian wants an ID check for whoever sends. Every sandbox order uses the same approved test user. A real launch needs a check per sender.
+- **Everyone who sends has their own ID check.** Each wallet gets its own Gaian user and does the check on Gaian's page. The documents never reach this server, which only keeps which Gaian user belongs to which wallet. It's checked per country before the snipe is made and again before we pay, and if Gaian turned the sender down in between, the deposit goes back.
+- **The demo lets you skip it.** With `DEMO_MODE` on, someone who hasn't done the check sends under one shared, approved test user, and the Snipes page says so. Someone Gaian rejected can't use it. With `DEMO_MODE=false` there is no shared user and nobody sends by QR code unchecked.
+- **An ID check is tied to a wallet, not a person.** Someone rejected on one wallet could try again with a new one, so a real launch would also need Gaian to spot the same person twice.
 - **We cover Gaian's fee and its rate.** The family gets exactly the amount shown at the Reflector rate that fired. Gaian's own rate is lower, by about 1% for the Philippines and Peru, 6 to 7% for Argentina and Brazil and 10% for Colombia (December 2026), and our testnet payout account pays the difference. A real service would have to price that in.
 - **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust. I kept to a custodial MPC vault for this build because it is how a hosted remittance service holds funds today, and it keeps every moving part on tools I could test end to end in two weeks. Moving deposits into an escrow (Trustless Work, for example) is the obvious next step.
 - **Deposits are in XLM.** It's sized at the Reflector XLM/USD price when you create the snipe, and paid out (or refunded) as exactly that XLM, so the vault never gains or loses on a price move.
@@ -198,7 +200,7 @@ Without it, bank payouts stay simulated and the QR option is hidden. The server 
 1. At [client-admin.gaian.network](https://client-admin.gaian.network), turn the **Production** switch **off**, then create an API key. Put both halves in `server/.env`.
 2. Run `npm run gaian:info` in `server/`. It checks the key and makes a sandbox user, then prints a link for that user's ID check.
 3. Open the link. It must say **Sandbox**. Choose the **Approved** test result and use a sample document, not your own ID.
-4. Put the user's ID in `GAIAN_USER_ID` and run the check again. Every line should say `yes`.
+4. Put the user's ID in `GAIAN_USER_ID` and run the check again. Every line should say `yes`. This user is only the demo's shared one. Senders who do their own check get their own.
 
 ### Telegram alerts (optional)
 
@@ -247,6 +249,7 @@ server/   API, worker, Reflector reader, payout adapters
   src/services/reflector.ts   oracle reads, cache, fallback
   src/services/payout.ts      Fystack + treasury payouts
   src/services/local.ts       the last step of a QR payout, through Gaian
+  src/services/identity.ts    each sender's own ID check with Gaian
   src/worker.ts               the once-a-minute loop
 render.yaml                   Render blueprint for the server
 ```

@@ -69,6 +69,8 @@ export interface LocalPayout {
   explorerUrl?: string;
   doneAt?: string;
   error?: string;
+  // sent under the demo's shared test user, not the sender's own ID check
+  sharedId?: boolean;
   // Gaian kept our payment and still failed, so the refund came out of our own pocket
   coveredByUs?: boolean;
 }

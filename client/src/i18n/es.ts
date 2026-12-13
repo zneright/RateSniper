@@ -515,6 +515,21 @@ const dict: Record<string, string> = {
   "Your family was paid": "Tu familia recibió el pago",
   "{amount} through Gaian's sandbox. No real money moved.": "{amount} por el entorno de pruebas de Gaian. No se movió dinero real.",
   "Local payout": "Pago local",
+  "Your ID is checked for {country}": "Tu identidad está verificada para {country}",
+  "Your ID check wasn't accepted for {country}": "No se aceptó tu verificación de identidad para {country}",
+  "You can't send there by QR code. A Stellar address still works.": "No puedes enviar allí con un código QR. Una dirección de Stellar sigue funcionando.",
+  "Waiting for your ID check": "Esperando tu verificación de identidad",
+  "Your ID check": "Tu verificación de identidad",
+  "Optional on this demo. Skip it and your payment goes out under a shared test ID.": "Es opcional en esta demo. Si la omites, tu pago se envía con una identidad de prueba compartida.",
+  "Needed once before you can send by QR code.": "Se necesita una sola vez antes de enviar con un código QR.",
+  "Open the check": "Abrir la verificación",
+  "Start ID check": "Verificar identidad",
+  "This is a test check. Pick a test result and use a sample document, never your real ID.": "Es una verificación de prueba. Elige un resultado de prueba y usa un documento de muestra, nunca tu identificación real.",
+  "Sent under the shared test ID": "Enviado con la identidad de prueba compartida",
+  "Couldn't look up your ID check just now. Try again in a minute.": "No pudimos consultar tu verificación de identidad ahora mismo. Inténtalo de nuevo en un minuto.",
+  "Couldn't start your ID check just now. Try again in a minute.": "No pudimos iniciar tu verificación de identidad ahora mismo. Inténtalo de nuevo en un minuto.",
+  "Your ID check wasn't accepted for this country, so you can't send there by QR code.": "No se aceptó tu verificación de identidad para este país, así que no puedes enviar allí con un código QR.",
+  "Finish your ID check before sending by QR code.": "Completa tu verificación de identidad antes de enviar con un código QR.",
 };
 
 export default dict;

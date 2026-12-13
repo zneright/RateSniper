@@ -29,6 +29,8 @@ export interface LocalPayout {
   txHash?: string;
   explorerUrl?: string;
   error?: string;
+  // sent under the demo's shared test user
+  sharedId?: boolean;
 }
 
 export interface PayoutReceipt {

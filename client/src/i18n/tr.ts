@@ -515,6 +515,21 @@ const dict: Record<string, string> = {
   "Your family was paid": "Ailene ödeme yapıldı",
   "{amount} through Gaian's sandbox. No real money moved.": "{amount}, Gaian'ın test ortamında. Gerçek para gönderilmedi.",
   "Local payout": "Yerel ödeme",
+  "Your ID is checked for {country}": "{country} için kimliğin doğrulandı",
+  "Your ID check wasn't accepted for {country}": "{country} için kimlik doğrulaman kabul edilmedi",
+  "You can't send there by QR code. A Stellar address still works.": "Oraya QR kodla gönderemezsin. Stellar adresi hâlâ çalışır.",
+  "Waiting for your ID check": "Kimlik doğrulaman bekleniyor",
+  "Your ID check": "Kimlik doğrulaman",
+  "Optional on this demo. Skip it and your payment goes out under a shared test ID.": "Bu demoda isteğe bağlı. Atlarsan ödemen ortak bir test kimliğiyle gönderilir.",
+  "Needed once before you can send by QR code.": "QR kodla göndermeden önce bir kez gerekli.",
+  "Open the check": "Doğrulamayı aç",
+  "Start ID check": "Doğrulamayı başlat",
+  "This is a test check. Pick a test result and use a sample document, never your real ID.": "Bu bir test doğrulaması. Bir test sonucu seç ve örnek belge kullan, asla gerçek kimliğini kullanma.",
+  "Sent under the shared test ID": "Ortak test kimliğiyle gönderildi",
+  "Couldn't look up your ID check just now. Try again in a minute.": "Kimlik doğrulamana şu anda bakamadık. Bir dakika sonra tekrar dene.",
+  "Couldn't start your ID check just now. Try again in a minute.": "Kimlik doğrulamanı şu anda başlatamadık. Bir dakika sonra tekrar dene.",
+  "Your ID check wasn't accepted for this country, so you can't send there by QR code.": "Bu ülke için kimlik doğrulaman kabul edilmedi, bu yüzden oraya QR kodla gönderemezsin.",
+  "Finish your ID check before sending by QR code.": "QR kodla göndermeden önce kimlik doğrulamanı tamamla.",
 };
 
 export default dict;

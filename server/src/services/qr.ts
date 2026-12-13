@@ -117,6 +117,9 @@ const COUNTRIES: Partial<Record<Pair, Country>> = {
   },
 };
 
+export const PAYABLE = Object.keys(COUNTRIES) as Pair[];
+export const countryCode = (pair: Pair) => COUNTRIES[pair]?.code;
+
 export function readQr(text: string, pair: Pair): QrPayee {
   const country = COUNTRIES[pair];
   if (!country) throw new QrError("QR codes can't be paid in this country yet");
