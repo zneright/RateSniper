@@ -86,7 +86,7 @@ function phone(paid: string, amount: string) {
   return { group: new THREE.Group().add(body, off, screen), screen };
 }
 
-// One coin, start to finish: set a target, wait for the rate, land as pesos.
+// One coin, start to finish: set a target, wait for the rate, land at home.
 // `steps` is the column that scrolls past; how far it has gone is where the story is.
 export default function Story3D({ steps, dark, paid, amount }: { steps: RefObject<HTMLElement | null>; dark: boolean; paid: string; amount: string }) {
   const host = useRef<HTMLDivElement>(null);
@@ -176,7 +176,7 @@ export default function Story3D({ steps, dark, paid, amount }: { steps: RefObjec
           ring.material.opacity = k > 0 && k < 1 ? 0.75 * (1 - k) : 0;
         });
 
-        // 3. through the glass, over as pesos, into the phone
+        // 3. through the glass, flipped over, into the phone
         if (fly > 0) {
           coin.position.lerpVectors(top, PHONE.clone().add(new THREE.Vector3(0, 0.1, 0.22)), fly);
           coin.position.y += Math.sin(fly * Math.PI) * 0.75;

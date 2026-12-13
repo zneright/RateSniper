@@ -7,18 +7,19 @@ import { PageTitle } from './Vault';
 import { EditSnipe } from '../components/EditSnipe';
 import { PlanCard } from '../components/PlanCard';
 import type { SnipeEdit } from '../lib/api';
-import { useRateHistory } from '../hooks/useRateHistory';
+import { useWeekHistories } from '../hooks/useWeekHistories';
 import { reachOf, reachShort } from '../lib/reach';
 import type { PricePoint } from '../lib/types';
 import {
   REASON_LABEL,
   describeRecipient,
   formatAmount,
+  formatLocal,
   formatDateTime,
   formatPct,
   formatRate,
   formatSavings,
-  pesosPending,
+  localPending,
   savingsOf,
   shortAddress,
   timeAgo,
@@ -77,9 +78,7 @@ export function Snipes({
   const nextUp = sorted.find((s) => s.status === 'WATCHING' && s.kind !== 'alert');
   const watchingCount = snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').length;
   // a week of history per pair, for the "reached N times" line on watching snipes
-  const php = useRateHistory('USD/PHP', '7d');
-  const tryHist = useRateHistory('USD/TRY', '7d');
-  const week: Record<string, PricePoint[]> = { 'USD/PHP': php.points, 'USD/TRY': tryHist.points };
+  const week = useWeekHistories(snipes.filter((s) => s.status === 'WATCHING' && s.kind !== 'plan').map((s) => s.pair));
 
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -359,16 +358,16 @@ const STEPS = ['Funded', 'Watching', 'Paid'];
 
 function Timeline({ snipe: s }: { snipe: Snipe }) {
   if (s.status === 'CANCELLED' || s.status === 'FAILED') return null;
-  // a QR payout has one more stop: the pesos
-  const pesos = s.recipient.kind === 'bank' && Boolean(s.recipient.qr) && s.local?.status !== 'FAILED';
+  // a QR payout has one more stop: their account
+  const last = s.recipient.kind === 'bank' && Boolean(s.recipient.qr) && s.local?.status !== 'FAILED';
   const reached =
-    s.status === 'AWAITING_DEPOSIT' ? 0 : s.status === 'WATCHING' ? 2 : s.status === 'EXECUTING' ? 2 : pesosPending(s) || s.local?.status === 'COMPLETED' ? 4 : 3;
-  const labels = [...(s.deposit?.txHash || s.status === 'AWAITING_DEPOSIT' ? STEPS : ['Created', 'Watching', 'Paid']), ...(pesos ? ['Pesos'] : [])];
+    s.status === 'AWAITING_DEPOSIT' ? 0 : s.status === 'WATCHING' ? 2 : s.status === 'EXECUTING' ? 2 : localPending(s) || s.local?.status === 'COMPLETED' ? 4 : 3;
+  const labels = [...(s.deposit?.txHash || s.status === 'AWAITING_DEPOSIT' ? STEPS : ['Created', 'Watching', 'Paid']), ...(last ? ['Received'] : [])];
   return (
     <ol className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[11px] font-medium sm:gap-x-2">
       {labels.map((label, i) => {
         const done = i < reached;
-        const current = i === reached - 1 && (s.status !== 'EXECUTED' || pesosPending(s));
+        const current = i === reached - 1 && (s.status !== 'EXECUTED' || localPending(s));
         return (
           <li key={label} className="flex items-center gap-1.5 sm:gap-2">
             {i > 0 && <span className={`h-px sm:w-8 ${labels.length > 3 ? 'w-2' : 'w-5'} ${done ? 'bg-accent/50' : 'bg-line-strong'}`} />}
@@ -502,7 +501,7 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
           </span>
         </div>
       )}
-      {s.local || pesosPending(s) ? <PesoLine snipe={s} /> : null}
+      {s.local || localPending(s) ? <LocalLine snipe={s} /> : null}
       {p?.note && (
         <p className="line-clamp-2 text-xs text-faint" title={p.note}>
           {p.note}
@@ -512,12 +511,12 @@ function Result({ snipe: s, busy }: { snipe: Snipe; busy: boolean }) {
   );
 }
 
-function PesoLine({ snipe: s }: { snipe: Snipe }) {
+function LocalLine({ snipe: s }: { snipe: Snipe }) {
   const l = s.local;
   if (l?.status === 'COMPLETED') {
     return (
       <p className="num text-xs">
-        <span className="text-positive">{t("₱{amount} completed in Gaian's sandbox", { amount: formatAmount(l.amount) })}</span>
+        <span className="text-positive">{t("{amount} completed in Gaian's sandbox", { amount: formatLocal(s.pair, l.amount) })}</span>
         {l.explorerUrl && (
           <>
             {' · '}
@@ -527,16 +526,19 @@ function PesoLine({ snipe: s }: { snipe: Snipe }) {
       </p>
     );
   }
+  if (l?.status === 'HELD') {
+    return <p className="text-xs text-warn">{t("Gaian couldn't finish this payment. We're checking it, then your deposit comes back.")}</p>;
+  }
   if (l?.status === 'FAILED') {
     return (
       <p className="text-xs text-warn" title={l.error}>
-        {t("Gaian couldn't finish the peso side, so treat that part as simulated.")}
+        {t("Gaian couldn't finish this payment, so treat that part as simulated.")}
       </p>
     );
   }
   return (
     <p className="flex items-center gap-2 text-xs text-muted">
-      <Spinner className="size-3" /> {t('Gaian is paying the pesos…')}
+      <Spinner className="size-3" /> {t('Gaian is paying your family…')}
     </p>
   );
 }

@@ -7,7 +7,7 @@ import { Button } from '../components/ui';
 import { getReceipt, type PublicReceipt } from '../lib/api';
 import { formatAmount, formatRate } from '../lib/format';
 import { PAIR_BY_ID } from '../lib/pairs';
-import type { LocalPayout } from '../lib/types';
+import type { LocalPayout, Pair } from '../lib/types';
 import { getLang, t } from '../i18n';
 
 const WHY = { target: 'Target rate reached', deadline: 'Send-by date reached', 'stop-loss': 'Stop-loss reached' } as const;
@@ -31,7 +31,7 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
       .catch((err) => setError(err instanceof Error ? err.message : t('Could not load this receipt')));
   }, [id]);
 
-  // opened before the pesos are through: keep looking until they are
+  // opened before the family was paid: keep looking until they are
   const paying = r?.local?.status === 'PAYING' || r?.local?.status === 'PROCESSING';
   useEffect(() => {
     if (!paying) return;
@@ -136,7 +136,7 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
               </a>
             </Row>
           )}
-          {r.local && <PesoRows local={r.local} />}
+          {r.local && <LocalRows local={r.local} pair={r.pair} />}
         </dl>
 
         <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line px-6 py-4">
@@ -168,11 +168,11 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
   );
 }
 
-function PesoRows({ local: l }: { local: LocalPayout }) {
+function LocalRows({ local: l, pair }: { local: LocalPayout; pair: Pair }) {
   const done = l.status === 'COMPLETED';
   return (
     <>
-      <Row label="Peso payout">
+      <Row label="Local payout">
         {done ? (
           <span className="text-positive">{t('Completed (Gaian sandbox)')}</span>
         ) : l.status === 'FAILED' ? (
@@ -181,7 +181,7 @@ function PesoRows({ local: l }: { local: LocalPayout }) {
           <span className="text-muted">{t('On its way')}</span>
         )}
       </Row>
-      {done && l.rate && <Row label="Gaian's rate">₱{formatRate('USD/PHP', l.rate)}</Row>}
+      {done && l.rate && <Row label="Gaian's rate">{PAIR_BY_ID[pair].prefix}{formatRate(pair, l.rate)}</Row>}
       {done && l.feeUsd !== undefined && <Row label="Gaian's fee, covered by us">${formatAmount(l.feeUsd)}</Row>}
       {done && l.orderId && (
         <Row label="Gaian order">

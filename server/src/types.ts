@@ -1,6 +1,23 @@
-export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
+export type Pair =
+  | 'USD/PHP' | 'USD/BRL' | 'USD/ARS' | 'USD/PEN' | 'USD/COP'
+  | 'USD/TRY' | 'USD/MXN' | 'USD/INR' | 'USD/NGN' | 'USD/KES'
+  | 'XLM/USD';
 
-export const PAIRS: Pair[] = ['USD/PHP', 'USD/TRY', 'XLM/USD'];
+export const PAIR_INFO: Record<Pair, { quote: string; prefix: string; decimals: number }> = {
+  'USD/PHP': { quote: 'PHP', prefix: '₱', decimals: 3 },
+  'USD/BRL': { quote: 'BRL', prefix: 'R$', decimals: 4 },
+  'USD/ARS': { quote: 'ARS', prefix: 'AR$', decimals: 2 },
+  'USD/PEN': { quote: 'PEN', prefix: 'S/', decimals: 4 },
+  'USD/COP': { quote: 'COP', prefix: 'COL$', decimals: 2 },
+  'USD/TRY': { quote: 'TRY', prefix: '₺', decimals: 4 },
+  'USD/MXN': { quote: 'MXN', prefix: 'MX$', decimals: 4 },
+  'USD/INR': { quote: 'INR', prefix: '₹', decimals: 3 },
+  'USD/NGN': { quote: 'NGN', prefix: '₦', decimals: 2 },
+  'USD/KES': { quote: 'KES', prefix: 'KSh', decimals: 3 },
+  'XLM/USD': { quote: 'USD', prefix: '$', decimals: 4 },
+};
+
+export const PAIRS = Object.keys(PAIR_INFO) as Pair[];
 
 export type SnipeStatus =
   | 'AWAITING_DEPOSIT'
@@ -27,18 +44,20 @@ export interface PayoutReceipt {
   note?: string;
   // set while the money sits with the relay account on its way to a passkey wallet
   relayTxHash?: string;
-  // set when the pesos couldn't be paid: the deposit goes home from the payout account instead
+  // set when the family couldn't be paid: the deposit goes home from the payout account instead
   fromPayoutAccount?: boolean;
 }
 
-// The last step of a QR Ph payout: our payout account pays Gaian on Stellar, Gaian pays the pesos.
+// The last step of a QR payout: our payout account pays Gaian on Stellar, Gaian pays the family
+// in their own currency.
 export interface LocalPayout {
   provider: 'gaian';
-  // PAYING until our Stellar payment lands, PROCESSING while Gaian has it
-  status: 'PAYING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  // PAYING until our Stellar payment lands, PROCESSING while Gaian has it. HELD when Gaian was
+  // paid and failed, and the refund is over the daily limit.
+  status: 'PAYING' | 'PROCESSING' | 'HELD' | 'COMPLETED' | 'FAILED';
   startedAt: string;
-  amount?: number; // pesos
-  currency?: 'PHP';
+  amount?: number; // in the family's currency
+  currency?: string;
   rate?: number;
   feeUsd?: number;
   usdc?: string;
@@ -50,6 +69,8 @@ export interface LocalPayout {
   explorerUrl?: string;
   doneAt?: string;
   error?: string;
+  // Gaian kept our payment and still failed, so the refund came out of our own pocket
+  coveredByUs?: boolean;
 }
 
 // The user's own funds, sent from their wallet to the vault before the snipe goes live.

@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { config } from '../config.js';
-import { QrError, readQrPh, type QrPh } from './qrph.js';
+import type { Pair } from '../types.js';
+import { QrError, readQr, type QrPayee } from './qr.js';
 
 // Gaian turns USDC on Stellar into a local payout. Their production moves real money,
 // so the address is fixed to the sandbox and can't be configured.
@@ -57,9 +58,13 @@ export const refusedBy = (r: GaianReply) => !r.ok && [400, 402, 403, 404, 422].i
 
 // Reads the code here first, then asks Gaian if they can pay it. If Gaian is down the
 // code still counts: it passed its own checksum.
-export async function checkQr(text: string): Promise<QrPh> {
-  const qr = readQrPh(text);
-  const r = await gaian('POST', '/api/v2/parseQr', { qrString: text.trim() });
+export async function checkQr(text: string, pair: Pair): Promise<QrPayee> {
+  const qr = readQr(text, pair);
+  const r = await gaian('POST', '/api/v2/parseQr', { qrString: text.trim(), userId: config.gaian.userId });
   if (r.data?.isValid === false || /^QR_/.test(r.code ?? '')) throw new QrError("Our payout partner can't pay this QR code");
-  return qr;
+  // QR Ph carries the real account and name. Elsewhere the code may only hold a reference,
+  // and Gaian looks up who is behind it.
+  if (!r.ok || pair === 'USD/PHP') return qr;
+  const told = (v: unknown, or: string) => (typeof v === 'string' && v.trim().length >= 2 && v.trim() !== 'UNKNOWN' ? v.trim().slice(0, 80) : or);
+  return { ...qr, name: told(r.data.beneficiaryName, qr.name), account: told(r.data.accountNumber, qr.account) };
 }

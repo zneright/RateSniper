@@ -285,7 +285,7 @@ export async function forwardXlm(to: string, xlm: string, beforeSend: (hash: str
   return (await submit(transferOp(await relayAddress(), to, xlm), beforeSend)).hash;
 }
 
-// The same from the payout account, when the pesos couldn't be paid and the deposit goes home.
+// The same from the payout account, when the family couldn't be paid and the deposit goes home.
 export async function returnXlm(to: string, xlm: string, beforeSend: (hash: string) => Promise<void>) {
   const key = await settlementKey();
   if (!key) throw new Error('No key for the payout account');

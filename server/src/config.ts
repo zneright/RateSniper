@@ -46,10 +46,12 @@ export const config = {
     contractId: env('REFLECTOR_CONTRACT_ID', 'CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63'),
     rpcUrl: env('SOROBAN_RPC_URL', 'https://soroban-testnet.stellar.org'),
 
-    // The testnet FX feed has no PHP or TRY, so those come from Reflector's
+    // The testnet FX feed has no PHP, BRL or TRY, so currencies come from Reflector's
     // mainnet FX feed. Read-only simulation: no account, no fees, no funds.
     fxContractId: env('REFLECTOR_FX_CONTRACT_ID', 'CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC'),
     fxRpcUrl: env('REFLECTOR_FX_RPC_URL', 'https://mainnet.sorobanrpc.com'),
+    // asked when the first one is down or has had enough of us
+    fxRpcBackupUrl: env('REFLECTOR_FX_RPC_BACKUP_URL', 'https://rpc.lightsail.network'),
 
     cacheTtlMs: Number(env('RATES_CACHE_TTL_MS', '30000')),
     timeoutMs: Number(env('RATES_TIMEOUT_MS', '8000')),
@@ -96,12 +98,15 @@ export const config = {
     assetId: env('FYSTACK_ASSET_ID'),
   },
 
-  // the peso leg of a QR Ph payout, sandbox only
+  // the last leg of a QR payout, in the family's currency. Sandbox only
   gaian: {
     apiKey: env('GAIAN_API_KEY'),
     apiSecret: env('GAIAN_API_SECRET'),
     // a sandbox user that passed their ID check
     userId: env('GAIAN_USER_ID'),
+    // Refunds we pay ourselves when Gaian took the money and failed, per 24 hours.
+    // Past this they wait until someone raises it or the day is over.
+    refundLimitXlm: Number(env('GAIAN_REFUND_LIMIT_XLM', '20000')),
   },
 };
 

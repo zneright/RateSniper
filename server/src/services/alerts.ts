@@ -1,34 +1,29 @@
 import { onSnipeChange } from '../store.js';
-import type { Pair, Snipe } from '../types.js';
+import { PAIR_INFO, type Snipe } from '../types.js';
+import { maskAccount } from './qr.js';
 import { notifyOwner, telegramEnabled } from './telegram.js';
 import { config } from '../config.js';
 import { tl, type Lang } from '../i18n.js';
 
-const QUOTE: Record<Pair, { prefix: string; decimals: number; perUsd: boolean }> = {
-  'USD/PHP': { prefix: '₱', decimals: 3, perUsd: true },
-  'USD/TRY': { prefix: '₺', decimals: 4, perUsd: true },
-  'XLM/USD': { prefix: '$', decimals: 4, perUsd: false },
-};
-
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const rate = (s: Snipe, v?: number) => (v === undefined ? '—' : v.toFixed(QUOTE[s.pair].decimals));
+const rate = (s: Snipe, v?: number) => (v === undefined ? '—' : v.toFixed(PAIR_INFO[s.pair].decimals));
 const usdc = (n: number) => `${n.toFixed(2)} USDC`;
 const link = (url: string | undefined, text: string) => (url ? `\n<a href="${esc(url)}">${text}</a>` : '');
 
 function recipient(s: Snipe) {
   const r = s.recipient;
   if (r.kind === 'stellar') return `<code>${r.address.slice(0, 5)}…${r.address.slice(-5)}</code>`;
-  return `${esc(r.bank)} ••${esc(r.accountNumber.slice(-4))}`;
+  return `${esc(r.bank)} ${esc(maskAccount(r.accountNumber))}`;
 }
 
 function savings(s: Snipe, L: Lang) {
-  const q = QUOTE[s.pair];
+  const { prefix } = PAIR_INFO[s.pair];
   if (!s.createdRate || !s.executedRate) return '';
   const diff = s.executedRate - s.createdRate;
   if (Math.abs(diff / s.createdRate) < 0.00005) return '';
   const sign = diff >= 0 ? '+' : '−';
-  const text = q.perUsd
-    ? `${sign}${q.prefix}${Math.abs(diff * s.amount).toFixed(2)}`
+  const text = s.pair !== 'XLM/USD'
+    ? `${sign}${prefix}${Math.abs(diff * s.amount).toFixed(2)}`
     : `${sign}${Math.abs((diff / s.createdRate) * 100).toFixed(2)}%`;
   return `\n${tl(L, '{amount} vs the rate when you set it', { amount: text })}`;
 }
@@ -62,8 +57,8 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
 
   if (next.local?.status === 'COMPLETED' && prev.local?.status !== 'COMPLETED') {
     return (
-      `<b>${tl(L, 'Peso payout completed')}</b>\n` +
-      tl(L, '{amount} to {to}. This is Gaian\'s test system, so no real pesos moved.', { amount: `₱${(next.local.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, to: recipient(next) }) +
+      `<b>${tl(L, 'Your family was paid')}</b>\n` +
+      tl(L, "{amount} to {to}. This is Gaian's test system, so no real money moved.", { amount: `${PAIR_INFO[next.pair].prefix}${(next.local.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, to: recipient(next) }) +
       link(next.local.explorerUrl, tl(L, 'View transaction'))
     );
   }

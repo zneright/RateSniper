@@ -29,10 +29,12 @@ export function shortAddress(address: string, size = 4): string {
   return `${address.slice(0, size)}…${address.slice(-size)}`;
 }
 
+// enough to recognise an account by: its end, or the start of an email (Brazil's Pix keys)
+export const maskAccount = (a: string) => (a.indexOf('@') > 0 ? `${a.slice(0, 2)}••@` : `••${a.slice(-4)}`);
+
 export function describeRecipient(r: Recipient): string {
   if (r.kind === 'stellar') return shortAddress(r.address, 5);
-  const tail = r.accountNumber.slice(-4);
-  return `${r.bank} ••${tail}`;
+  return `${r.bank} ${maskAccount(r.accountNumber)}`;
 }
 
 export function formatTime(iso: string): string {
@@ -70,7 +72,7 @@ export const STELLAR_ADDRESS_RE = /^G[A-Z2-7]{55}$/;
 
 export interface Savings {
   pct: number;
-  // in the quote currency (₱, ₺), only for pairs priced per USD
+  // in the quote currency (₱, R$), only for pairs priced per USD
   value?: number;
   prefix?: string;
 }
@@ -90,8 +92,10 @@ export function formatSavings(sv: Savings): string {
   return t('{amount} vs when you set it', { amount: `${sign}${sv.prefix}${formatAmount(Math.abs(sv.value))}` });
 }
 
-// paid on Stellar, and the pesos are still on their way through Gaian
-export const pesosPending = (s: Snipe) =>
+// paid on Stellar, and Gaian still has to pay the family
+export const localPending = (s: Snipe) =>
   s.status === 'EXECUTED' && s.payout?.status === 'SUCCESS' && s.recipient.kind === 'bank' && Boolean(s.recipient.qr) && s.local?.status !== 'COMPLETED' && s.local?.status !== 'FAILED';
+
+export const formatLocal = (pair: Pair, value: number | undefined) => `${PAIR_BY_ID[pair].prefix}${formatAmount(value)}`;
 
 export const REASON_LABEL = { target: 'Target hit', deadline: 'Deadline', 'stop-loss': 'Stop-loss' } as const;

@@ -8,8 +8,8 @@ import { useRateHistory } from '../hooks/useRateHistory';
 import { useRates } from '../hooks/useRates';
 import { useTheme } from '../hooks/useTheme';
 import { formatAmount, formatRate } from '../lib/format';
-import { PAIRS } from '../lib/pairs';
-import type { PricePoint, RateMap } from '../lib/types';
+import { countryName, defaultPair, PAIR_BY_ID, PAIRS } from '../lib/pairs';
+import type { Pair, PricePoint, RateMap } from '../lib/types';
 import { StaticRibbon } from './StaticRibbon';
 
 const PriceRibbon3D = lazy(() => import('./PriceRibbon3D'));
@@ -71,8 +71,11 @@ function range24h(points: PricePoint[]) {
 
 export default function Landing({ loggedIn, onLogin, onSnipe }: { loggedIn: boolean; onLogin: () => void; onSnipe: () => void }) {
   const { rates, status } = useRates();
-  const { points } = useRateHistory('USD/PHP', '24h');
-  const php = rates['USD/PHP']?.value;
+  // what the visitor picked in the converter; the whole page follows it
+  const [picked, setPicked] = useState<Pair | null>(null);
+  const pair = picked ?? defaultPair();
+  const { points } = useRateHistory(pair, '24h');
+  const now = rates[pair]?.value;
   const live = status === 'live' || status === 'stale';
   const reduced = useReducedMotion();
   const webgl = useMemo(canUse3D, []);
@@ -85,9 +88,9 @@ export default function Landing({ loggedIn, onLogin, onSnipe }: { loggedIn: bool
   return (
     <div className="min-h-screen bg-bg text-fg">
       <Nav loggedIn={loggedIn} onLogin={onLogin} />
-      <Hero php={php} webgl={webgl} still={reduced} live={live} points={points} loggedIn={loggedIn} onLogin={onLogin} onSnipe={onSnipe} />
-      <Market rates={rates} points={points} php={php} webgl={webgl} still={reduced} />
-      <HowItWorks php={php} animate={webgl && !reduced} />
+      <Hero pair={pair} onPair={setPicked} now={now} webgl={webgl} still={reduced} live={live} points={points} loggedIn={loggedIn} onLogin={onLogin} onSnipe={onSnipe} />
+      <Market rates={rates} points={points} pair={pair} now={now} webgl={webgl} still={reduced} />
+      <HowItWorks pair={pair} now={now} animate={webgl && !reduced} />
       <Features />
       <Safety />
       <Closing loggedIn={loggedIn} onLogin={onLogin} webgl={webgl} still={reduced} />
@@ -162,7 +165,9 @@ function Nav({ loggedIn, onLogin }: { loggedIn: boolean; onLogin: () => void }) 
 }
 
 function Hero({
-  php,
+  pair,
+  onPair,
+  now,
   webgl,
   still,
   live,
@@ -171,7 +176,9 @@ function Hero({
   onLogin,
   onSnipe,
 }: {
-  php?: number;
+  pair: Pair;
+  onPair: (p: Pair) => void;
+  now?: number;
   webgl: boolean;
   still: boolean;
   live: boolean;
@@ -187,7 +194,7 @@ function Hero({
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2 text-[14px] text-muted">
             <span className={`size-2 rounded-full ${live ? 'bg-positive' : 'bg-faint'}`} />
-            USD/PHP <span className="num font-semibold text-fg">{php ? formatRate('USD/PHP', php) : '—'}</span>
+            {pair} <span className="num font-semibold text-fg">{now ? formatRate(pair, now) : '—'}</span>
             <span className="text-faint">· {t('live from Reflector')}</span>
           </p>
           <h1 className="mt-6 text-[44px] leading-[1.02] font-bold tracking-[-0.035em] sm:text-[60px] lg:text-[68px]">
@@ -230,8 +237,8 @@ function Hero({
               </Suspense>
             </div>
           )}
-          <Converter php={php} points={points} onSnipe={onSnipe} still={still} />
-          <PaidToast php={php} />
+          <Converter pair={pair} onPair={onPair} rate={now} points={points} onSnipe={onSnipe} still={still} />
+          <PaidToast pair={pair} now={now} />
         </div>
       </Container>
     </section>
@@ -239,28 +246,54 @@ function Hero({
 }
 
 // The same send / receive maths the app uses, so people can feel the idea before signing in.
-function Converter({ php, points, onSnipe, still }: { php?: number; points: PricePoint[]; onSnipe: () => void; still: boolean }) {
+function Converter({ pair, onPair, rate, points, onSnipe, still }: { pair: Pair; onPair: (p: Pair) => void; rate?: number; points: PricePoint[]; onSnipe: () => void; still: boolean }) {
   const card = useTilt<HTMLDivElement>(still);
   const r = range24h(points);
-  const suggested = php ? Math.max(r?.hi ?? 0, php * 1.003) : undefined;
+  const { prefix, decimals } = PAIR_BY_ID[pair];
+  const suggested = rate ? Math.max(r?.hi ?? 0, rate * 1.003) : undefined;
   const [amount, setAmount] = useState(String(SAMPLE_USD));
   const [target, setTarget] = useState('');
   const tgt = Number(target) || suggested;
   const a = Number(amount);
-  const now = php && a > 0 ? a * php : undefined;
+  const now = rate && a > 0 ? a * rate : undefined;
   const later = tgt && a > 0 ? a * tgt : undefined;
   const extra = now !== undefined && later !== undefined ? later - now : undefined;
+  // a million Colombian pesos has to fit half a phone
+  const show = (n: number) => `${prefix}${formatAmount(n, n >= 100_000 ? 0 : 2)}`;
+  const big = show(later ?? now ?? 0).length > 10 ? 'text-[15px] sm:text-[20px]' : 'text-[20px]';
 
   const go = () => {
-    sessionStorage.setItem('rs:draft', JSON.stringify({ amount, target: tgt ? tgt.toFixed(3) : '' }));
+    sessionStorage.setItem('rs:draft', JSON.stringify({ pair, amount, target: tgt ? tgt.toFixed(decimals) : '' }));
     onSnipe();
   };
 
   return (
     <div ref={card} className="tilt relative rounded-3xl border border-line bg-surface p-6 shadow-[0_24px_60px_-30px_rgba(12,35,64,0.35)] sm:p-7">
-      <label htmlFor="lp-amount" className="text-[13px] text-muted">
-        {t('You send')}
-      </label>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="lp-amount" className="text-[13px] text-muted">
+          {t('You send')}
+        </label>
+        <div className="relative min-w-0 text-muted">
+          <select
+            value={pair}
+            onChange={(e) => {
+              setTarget('');
+              onPair(e.target.value as Pair);
+            }}
+            aria-label={t('Where is your family?')}
+            className="h-9 w-full appearance-none truncate rounded-full bg-raised pr-8 pl-3.5 text-[14px] font-semibold text-fg outline-none focus:ring-3 focus:ring-accent/15"
+          >
+            {PAIRS.filter((p) => p.country).map((p) => (
+              <option key={p.id} value={p.id}>
+                {countryName(p)}
+              </option>
+            ))}
+          </select>
+          <svg aria-hidden viewBox="0 0 16 16" className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2">
+            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </div>
+      </div>
       <div className="mt-1 flex items-center gap-3 border-b border-line pb-4">
         <input
           id="lp-amount"
@@ -277,11 +310,11 @@ function Converter({ php, points, onSnipe, still }: { php?: number; points: Pric
       <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line">
         <div className="bg-surface p-4">
           <p className="text-[12px] text-muted">{t('Send now at')}</p>
-          <p className="num mt-1 text-[15px] font-semibold">{php ? formatRate('USD/PHP', php) : '—'}</p>
-          <p className="num mt-3 truncate text-[20px] font-bold tracking-tight">{now !== undefined ? `₱${formatAmount(now)}` : '—'}</p>
+          <p className="num mt-1 text-[15px] font-semibold">{rate ? formatRate(pair, rate) : '—'}</p>
+          <p className={`num mt-3 truncate font-bold tracking-tight ${big}`}>{now !== undefined ? show(now) : '—'}</p>
         </div>
         <div className="bg-surface p-4">
-          <label htmlFor="lp-target" className="text-[12px] text-muted">
+          <label htmlFor="lp-target" className="block text-[12px] text-muted">
             {t('Snipe at')}
           </label>
           <input
@@ -289,13 +322,13 @@ function Converter({ php, points, onSnipe, still }: { php?: number; points: Pric
             type="number"
             inputMode="decimal"
             min="0"
-            step="0.001"
-            placeholder={suggested ? suggested.toFixed(3) : ''}
+            step={1 / 10 ** decimals}
+            placeholder={suggested ? suggested.toFixed(decimals) : ''}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             className="num mt-1 block w-full bg-transparent text-[15px] font-semibold text-accent outline-none placeholder:text-accent"
           />
-          <p className="num mt-3 truncate text-[20px] font-bold tracking-tight">{later !== undefined ? `₱${formatAmount(later)}` : '—'}</p>
+          <p className={`num mt-3 truncate font-bold tracking-tight ${big}`}>{later !== undefined ? show(later) : '—'}</p>
         </div>
       </div>
 
@@ -307,7 +340,8 @@ function Converter({ php, points, onSnipe, still }: { php?: number; points: Pric
             {tn('Your family gets {amount} more if the rate gets there.', {
               amount: (
                 <span key="a" className="font-semibold text-positive">
-                  ₱{formatAmount(extra)}
+                  {prefix}
+                  {formatAmount(extra)}
                 </span>
               ),
             }) as ReactNode[]}
@@ -325,7 +359,7 @@ function Converter({ php, points, onSnipe, still }: { php?: number; points: Pric
   );
 }
 
-function Market({ rates, points, php, webgl, still }: { rates: RateMap; points: PricePoint[]; php?: number; webgl: boolean; still: boolean }) {
+function Market({ rates, points, pair, now, webgl, still }: { rates: RateMap; points: PricePoint[]; pair: Pair; now?: number; webgl: boolean; still: boolean }) {
   const [theme] = useTheme();
   const r = range24h(points);
   const target = r ? r.hi * 1.0015 : undefined;
@@ -337,15 +371,15 @@ function Market({ rates, points, php, webgl, still }: { rates: RateMap; points: 
         <div className="min-w-0 py-10 lg:pr-10">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[13px] text-muted">USD/PHP · {t('last 24 hours')}</p>
-              <p className="num mt-1 text-[32px] font-bold tracking-tight">{php ? formatRate('USD/PHP', php) : '—'}</p>
+              <p className="text-[13px] text-muted">{pair} · {t('last 24 hours')}</p>
+              <p className="num mt-1 text-[32px] font-bold tracking-tight">{now ? formatRate(pair, now) : '—'}</p>
             </div>
             {target && (
               <p className="num text-[13px] text-muted">
                 {tn('Dashed line: a snipe at {rate}', {
                   rate: (
                     <span key="r" className="font-semibold text-accent">
-                      {formatRate('USD/PHP', target)}
+                      {formatRate(pair, target)}
                     </span>
                   ),
                 }) as ReactNode[]}
@@ -355,7 +389,7 @@ function Market({ rates, points, php, webgl, still }: { rates: RateMap; points: 
           <div className="relative mt-4 aspect-[16/10] w-full sm:aspect-[16/8]">
             {webgl ? (
               <Suspense fallback={<StaticRibbon points={points} target={target} />}>
-                <PriceRibbon3D key={theme} points={points} target={target} still={still} dark={theme === 'dark'} />
+                <PriceRibbon3D key={`${theme}${pair}`} points={points} target={target} still={still} dark={theme === 'dark'} />
               </Suspense>
             ) : (
               <StaticRibbon points={points} target={target} />
@@ -370,7 +404,8 @@ function Market({ rates, points, php, webgl, still }: { rates: RateMap; points: 
                 {tn('Today’s swing is worth {amount} on a ${usd} transfer.', {
                   amount: (
                     <span key="a" className="text-accent">
-                      ₱{formatAmount(swing)}
+                      {PAIR_BY_ID[pair].prefix}
+                      {formatAmount(swing)}
                     </span>
                   ),
                   usd: SAMPLE_USD,
@@ -384,8 +419,8 @@ function Market({ rates, points, php, webgl, still }: { rates: RateMap; points: 
 
           {r && (
             <dl className="num mt-8 space-y-3 text-[14px]">
-              <Row label={t('24h low')}>{formatRate('USD/PHP', r.lo)}</Row>
-              <Row label={t('24h high')}>{formatRate('USD/PHP', r.hi)}</Row>
+              <Row label={t('24h low')}>{formatRate(pair, r.lo)}</Row>
+              <Row label={t('24h high')}>{formatRate(pair, r.hi)}</Row>
             </dl>
           )}
 
@@ -412,10 +447,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function HowItWorks({ php, animate }: { php?: number; animate: boolean }) {
+function HowItWorks({ pair, now, animate }: { pair: Pair; now?: number; animate: boolean }) {
   const [theme] = useTheme();
   const steps = useRef<HTMLOListElement>(null);
-  const target = php ? php * 1.004 : undefined;
+  const { prefix, banks } = PAIR_BY_ID[pair];
+  const target = now ? now * 1.004 : undefined;
   return (
     <section id="how" className="scroll-mt-16">
       <Container className="py-24">
@@ -427,20 +463,20 @@ function HowItWorks({ php, animate }: { php?: number; animate: boolean }) {
           {animate && (
             <div className="sticky top-16 z-10 -mx-5 h-[36vh] bg-bg sm:-mx-8 lg:mx-0 lg:h-[calc(100vh-4rem)] lg:bg-transparent">
               <Suspense>
-                <Story3D steps={steps} dark={theme === 'dark'} paid={t('Paid')} amount={target ? `₱${formatAmount(SAMPLE_USD * target)}` : '₱32,160'} />
+                <Story3D steps={steps} dark={theme === 'dark'} paid={t('Paid')} amount={target ? `${prefix}${formatAmount(SAMPLE_USD * target)}` : ''} />
               </Suspense>
             </div>
           )}
         <ol ref={steps} className={animate ? 'story-steps mt-6 lg:mt-0' : 'mt-12 grid gap-5 lg:grid-cols-3'}>
-          <Step n={1} title={t('Set your target')} body={t('Choose the pair, the amount and the rate you want. Send it to a Stellar address, or to GCash, Maya or a bank account.')}>
+          <Step n={1} title={t('Set your target')} body={t('Choose the pair, the amount and the rate you want. Send it to a Stellar address, or to a wallet or bank account back home.')}>
             <div className="rounded-xl border border-line bg-bg p-4">
               <p className="text-[11px] text-faint">{t('You send')}</p>
               <p className="num text-[22px] font-bold tracking-tight">500 <span className="text-[13px] text-muted">USDC</span></p>
               <div className="mt-3 flex items-center justify-between rounded-lg bg-surface px-3 py-2">
-                <span className="text-[12px] text-muted">USD/PHP ≥</span>
-                <span className="num text-[14px] font-semibold text-accent">{target ? formatRate('USD/PHP', target) : '—'}</span>
+                <span className="text-[12px] text-muted">{pair} ≥</span>
+                <span className="num text-[14px] font-semibold text-accent">{target ? formatRate(pair, target) : '—'}</span>
               </div>
-              <p className="mt-3 text-[12px] text-muted">{t('to {name}', { name: 'Maria · GCash' })}</p>
+              <p className="mt-3 text-[12px] text-muted">{t('to {name}', { name: `Maria · ${banks[0]}` })}</p>
             </div>
           </Step>
           <Step n={2} title={t('We watch it, day and night')} body={t('A worker reads the Reflector oracle every minute. It only acts on a fresh price, never a cached one.')}>
@@ -451,7 +487,7 @@ function HowItWorks({ php, animate }: { php?: number; animate: boolean }) {
                   <li key={k} className="flex items-center gap-2">
                     <span className={`size-1.5 rounded-full ${hit ? 'bg-positive' : 'bg-line-strong'}`} />
                     <span className="text-faint">{`14:0${i + 1}`}</span>
-                    <span className={hit ? 'font-semibold text-positive' : 'text-muted'}>{target ? formatRate('USD/PHP', target * k) : '—'}</span>
+                    <span className={hit ? 'font-semibold text-positive' : 'text-muted'}>{target ? formatRate(pair, target * k) : '—'}</span>
                     {hit && <span className="ml-auto text-positive">{t('Target hit')}</span>}
                   </li>
                 );
@@ -463,7 +499,7 @@ function HowItWorks({ php, animate }: { php?: number; animate: boolean }) {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-positive/12 px-2 py-0.5 text-[11px] font-semibold text-positive">
                 <Icon name="check" className="size-3" /> {t('Paid')}
               </span>
-              <p className="num mt-2 text-[22px] font-bold tracking-tight">{target ? `₱${formatAmount(500 * target)}` : '—'}</p>
+              <p className="num mt-2 text-[22px] font-bold tracking-tight">{target ? `${prefix}${formatAmount(500 * target)}` : '—'}</p>
               <p className="mt-1 text-[12px] text-muted">{t('Settled on Stellar in 4 seconds')}</p>
               <p className="num mt-3 truncate font-mono text-[11px] text-faint">tx 8a6f3111e0c4…</p>
             </div>
@@ -608,7 +644,7 @@ function Footer() {
   );
 }
 
-function PaidToast({ php }: { php?: number }) {
+function PaidToast({ pair, now }: { pair: Pair; now?: number }) {
   return (
     <div aria-hidden className="paid-toast absolute -bottom-6 -left-6 hidden w-64 items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-[0_18px_40px_-20px_rgba(12,35,64,0.45)] xl:flex">
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-positive/12 text-positive">
@@ -616,7 +652,7 @@ function PaidToast({ php }: { php?: number }) {
       </span>
       <div className="min-w-0">
         <p className="text-[13px] font-semibold">{t('Target hit, payout sent')}</p>
-        <p className="num truncate text-[12px] text-muted">{php ? `₱${formatAmount(200 * php * 1.004)} · ${t('to {name}', { name: 'Maria' })}` : t('to {name}', { name: 'Maria' })}</p>
+        <p className="num truncate text-[12px] text-muted">{now ? `${PAIR_BY_ID[pair].prefix}${formatAmount(200 * now * 1.004)} · ${t('to {name}', { name: 'Maria' })}` : t('to {name}', { name: 'Maria' })}</p>
       </div>
     </div>
   );

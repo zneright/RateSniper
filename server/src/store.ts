@@ -177,7 +177,7 @@ export function claimForward(id: string, previous: string | undefined, hash: str
   return change(id, (s) => s.refund?.status === 'PENDING' && s.forwardTxHash === previous, { forwardTxHash: hash, forwardAt: new Date().toISOString() });
 }
 
-// Moves the peso payout along, unless it's finished or another server already sent a different
+// Moves the local payout along, unless it's finished or another server already sent a different
 // payment. Whoever saves a hash first is the only one who may send.
 export function updateLocal(id: string, previous: string | undefined, local: LocalPayout, more: Patch = {}): Promise<Snipe | undefined> {
   const open = (s: Snipe) => s.status === 'EXECUTED' && s.local?.txHash === previous && s.local?.status !== 'COMPLETED' && s.local?.status !== 'FAILED';

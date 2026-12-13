@@ -68,9 +68,9 @@ export function Shell({
           ))}
         </nav>
 
-        <div className="mt-8 px-6">
+        <div className="mt-8 flex min-h-0 flex-col px-6">
           <p className="text-[12px] font-medium text-faint">{t('Markets')}</p>
-          <ul className="mt-2 space-y-1">
+          <ul className="-mr-3 mt-2 min-h-0 space-y-1 overflow-y-auto pr-3 [scrollbar-width:thin]">
             {PAIRS.map((p) => {
               const r = rates[p.id];
               return (

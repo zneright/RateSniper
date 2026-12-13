@@ -64,7 +64,7 @@ export const getRates = () => api<RatesSnapshot>('/api/rates');
 export const getRateHistory = (pair: Pair, range: HistoryRange) =>
   api<{ points: PricePoint[] }>(`/api/rates/history?pair=${encodeURIComponent(pair)}&range=${range}`).then((r) => r.points);
 
-export const checkQr = (qr: string) => api<QrPayee>('/api/qr', { method: 'POST', body: JSON.stringify({ qr }), timeoutMs: 30_000 });
+export const checkQr = (qr: string, pair: Pair) => api<QrPayee>('/api/qr', { method: 'POST', body: JSON.stringify({ qr, pair }), timeoutMs: 30_000 });
 
 export const listSnipes = (owner: string) => api<Snipe[]>(`/api/snipes?owner=${encodeURIComponent(owner)}`);
 

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import { config, gaianConfigured } from '../config.js';
 import { getSnipe, listSnipes, updateLocal } from '../store.js';
-import type { LocalPayout, Snipe } from '../types.js';
+import { PAIR_INFO, type LocalPayout, type Snipe } from '../types.js';
 import { gaian, refusedBy, STELLAR_CHAIN, type GaianReply } from './gaian.js';
 import { explorerTx } from './payout.js';
 import { describe, neverLanded, settlementKey, submitTx, txSucceeded } from './treasury.js';
@@ -10,7 +10,7 @@ import { describe, neverLanded, settlementKey, submitTx, txSucceeded } from './t
 // how long a payment that can't be placed is retried
 const GIVE_UP_MS = 30 * 60_000;
 
-const PESOS_NOT_PAID = "Gaian couldn't pay the pesos, so your deposit is coming back.";
+const NOT_PAID = "Gaian couldn't pay your family, so your deposit is coming back.";
 
 const COMPLETED = 10;
 const ENDED = new Set([20, 21, 22]);
@@ -34,7 +34,7 @@ export function inTurn<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-// Starts or continues the peso side of a paid snipe. Safe to call any number of times.
+// Starts or continues the last step of a paid snipe. Safe to call any number of times.
 export async function followLocal(id: string): Promise<void> {
   if (!gaianConfigured || busy.has(id)) return;
   busy.add(id);
@@ -71,11 +71,11 @@ async function advance(id: string) {
 
 const tooOld = (l: LocalPayout) => Date.now() - Date.parse(l.startedAt) > GIVE_UP_MS;
 
-// Gaian never got paid, so the money is still in our payout account: the snipe failed and the
-// deposit goes home. The worker sends it. Refused if another server paid Gaian meanwhile.
+// The family wasn't paid, so the snipe failed and the deposit goes home from our payout account.
+// The worker sends it. Refused if another server paid Gaian or settled it meanwhile.
 async function giveBack(s: Snipe, l: LocalPayout, why: string) {
   if (!(await settlementKey())) return fail(s, l, why);
-  console.warn(`[gaian] ${s.id} pesos not paid, returning the deposit: ${why}`);
+  console.warn(`[gaian] ${s.id} family not paid, returning the deposit: ${why}`);
   const p = s.payout!;
   const now = new Date().toISOString();
   return updateLocal(
@@ -85,7 +85,7 @@ async function giveBack(s: Snipe, l: LocalPayout, why: string) {
     {
       status: 'FAILED',
       failedAt: now,
-      error: PESOS_NOT_PAID,
+      error: NOT_PAID,
       payout: undefined,
       refundKey: randomUUID(),
       refund: {
@@ -103,8 +103,21 @@ async function giveBack(s: Snipe, l: LocalPayout, why: string) {
   );
 }
 
+// Gaian took our payment and then failed for good. The sender gets their money back either way,
+// so this one comes out of our pocket, up to a limit a day.
+async function coverRefund(s: Snipe, l: LocalPayout, why: string) {
+  const since = Date.now() - 24 * 3_600_000;
+  const spent = (await listSnipes())
+    .filter((x) => x.local?.coveredByUs && Date.parse(x.local.doneAt ?? '') > since)
+    .reduce((sum, x) => sum + Number(x.refund?.amount ?? 0), 0);
+  if (spent + Number(s.payout!.amount) <= config.gaian.refundLimitXlm) return giveBack(s, { ...l, coveredByUs: true }, why);
+  if (l.status === 'HELD') return;
+  console.error(`[gaian] ${s.id} refund of ${s.payout!.amount} XLM is over the daily limit, raise GAIAN_REFUND_LIMIT_XLM to send it: ${why}`);
+  return updateLocal(s.id, l.txHash, { ...l, status: 'HELD', error: why });
+}
+
 async function fail(s: Snipe, l: LocalPayout, why: string) {
-  console.warn(`[gaian] ${s.id} peso payout failed: ${why}`);
+  console.warn(`[gaian] ${s.id} local payout failed: ${why}`);
   return updateLocal(s.id, s.local?.txHash, { ...l, status: 'FAILED', error: why, doneAt: new Date().toISOString() });
 }
 
@@ -121,10 +134,11 @@ async function pay(s: Snipe, previous: string | undefined) {
   if (!key) return void (await fail(s, l, 'No key for the payout account'));
 
   // exactly what the snipe promised at the rate it fired
-  const pesos = Math.round(s.amount * s.executedRate! * 100) / 100;
+  const { quote: currency } = PAIR_INFO[s.pair];
+  const amount = Math.round(s.amount * s.executedRate! * 100) / 100;
   const quote = await gaian('POST', '/api/v2/quote', {
     qrString: s.recipient.qr,
-    amount: pesos,
+    amount,
     chainId: STELLAR_CHAIN,
     settlementCurrency: 'USDC',
     userId: config.gaian.userId,
@@ -132,7 +146,7 @@ async function pay(s: Snipe, previous: string | undefined) {
   });
   if (!quote.ok) return stop(quote);
   const q = quote.data;
-  if (q.fiatCurrency !== 'PHP' || Number(q.fiatAmount) !== pesos) return void (await giveBack(s, l, 'Gaian quoted a different amount'));
+  if (q.fiatCurrency !== currency || Number(q.fiatAmount) !== amount) return void (await giveBack(s, l, 'Gaian quoted a different amount'));
 
   const order = await gaian('POST', '/api/v2/orders', { quoteId: q.quoteId, sourceAsset: 'XLM' });
   if (!order.ok) return stop(order);
@@ -144,8 +158,8 @@ async function pay(s: Snipe, previous: string | undefined) {
 
   const claimed = await updateLocal(s.id, previous, {
     ...l,
-    amount: pesos,
-    currency: 'PHP',
+    amount,
+    currency,
     rate: Number(q.exchangeRate),
     feeUsd: Math.max(0, Math.round((Number(q.settlementAmount) - Number(q.settlementBaseUsd)) * 100) / 100),
     usdc: q.settlementAmount,
@@ -195,7 +209,7 @@ export function checkPayment(order: any, want: { payer: string; usdc: string; ma
   return { tx };
 }
 
-// Our payment landed. Tell Gaian, then wait for the pesos.
+// Our payment landed. Tell Gaian, then wait for the family to be paid.
 async function follow(s: Snipe, l: LocalPayout) {
   for (let i = 0; i < 8; i++) {
     if (i) await new Promise((r) => setTimeout(r, 2500));
@@ -203,12 +217,12 @@ async function follow(s: Snipe, l: LocalPayout) {
     if (!order.ok) continue;
     const status = Number(order.data.status);
     if (status === COMPLETED) {
-      console.log(`[gaian] ${s.id} ${l.amount} PHP done (${l.orderId})`);
+      console.log(`[gaian] ${s.id} ${l.amount} ${l.currency} done (${l.orderId})`);
       await updateLocal(s.id, l.txHash, { ...l, status: 'COMPLETED', explorerUrl: explorerTx(l.txHash!), doneAt: new Date().toISOString(), error: undefined });
       return;
     }
-    if (ENDED.has(status)) return void (await fail(s, { ...l, explorerUrl: explorerTx(l.txHash!) }, `Gaian order ${order.data.statusLabel}`));
-    if (l.status !== 'PROCESSING') {
+    if (ENDED.has(status)) return void (await inTurn(() => coverRefund(s, { ...l, explorerUrl: explorerTx(l.txHash!) }, `Gaian order ${order.data.statusLabel}`)));
+    if (l.status === 'PAYING') {
       const next: LocalPayout = { ...l, status: 'PROCESSING', explorerUrl: explorerTx(l.txHash!) };
       if (!(await updateLocal(s.id, l.txHash, next))) return;
       l = next;
@@ -216,7 +230,12 @@ async function follow(s: Snipe, l: LocalPayout) {
     // it only starts once they've seen our payment
     if (status <= 1) {
       const v = await gaian('POST', `/api/v2/orders/${encodeURIComponent(l.orderId!)}/verify`, { transactionHash: l.txHash });
-      if (v.ok && Number(v.data.status) === 2) return void (await fail(s, l, `Gaian did not accept the payment: ${v.data.message ?? v.data.reasonCode ?? 'no reason given'}`));
+      // The order normally ends by itself after this. If it never does, stop waiting.
+      if (v.ok && Number(v.data.status) === 2) {
+        const why = `Gaian did not accept the payment: ${v.data.message ?? v.data.reasonCode ?? 'no reason given'}`;
+        if (tooOld(l)) return void (await inTurn(() => coverRefund(s, l, why)));
+        console.warn(`[gaian] ${s.id} ${why}`);
+      }
     }
   }
 }

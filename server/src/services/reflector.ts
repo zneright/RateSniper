@@ -12,7 +12,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { config } from '../config.js';
-import type { Pair, Rate, RatesSnapshot } from '../types.js';
+import { PAIR_INFO, PAIRS, type Pair, type Rate, type RatesSnapshot } from '../types.js';
 
 interface Feed {
   pair: Pair;
@@ -20,46 +20,34 @@ interface Feed {
   network: 'testnet' | 'mainnet';
   contractId: string;
   rpcUrl: string;
-  // Reflector quotes everything in USD per unit of the asset. For USD/PHP we
-  // want PHP per USD, so those feeds get inverted.
+  // Reflector quotes everything in USD per unit of the asset. For USD/BRL we
+  // want BRL per USD, so those feeds get inverted.
   invert: boolean;
 }
 
 const { reflector } = config;
 
-const FEEDS: Feed[] = [
-  {
-    pair: 'USD/PHP',
-    symbol: 'PHP',
-    network: 'mainnet',
-    contractId: reflector.fxContractId,
-    rpcUrl: reflector.fxRpcUrl,
-    invert: true,
-  },
-  {
-    pair: 'USD/TRY',
-    symbol: 'TRY',
-    network: 'mainnet',
-    contractId: reflector.fxContractId,
-    rpcUrl: reflector.fxRpcUrl,
-    invert: true,
-  },
-  {
-    pair: 'XLM/USD',
-    symbol: 'XLM',
-    network: 'testnet',
-    contractId: reflector.contractId,
-    rpcUrl: reflector.rpcUrl,
-    invert: false,
-  },
-];
-
-// Last resort if the RPC is down and nothing was ever cached. Rough Dec 2026 levels.
+// Last resort if the RPC is down and nothing was ever cached. Rough Dec 2026 levels, and
+// the worker never fires on them.
 const FALLBACK: Record<Pair, number> = {
-  'USD/PHP': 64.16,
-  'USD/TRY': 51.04,
+  'USD/PHP': 64.07,
+  'USD/BRL': 5.745,
+  'USD/ARS': 1631.5,
+  'USD/PEN': 3.475,
+  'USD/COP': 3507.8,
+  'USD/TRY': 51.21,
+  'USD/MXN': 19.88,
+  'USD/INR': 92.43,
+  'USD/NGN': 1371.6,
+  'USD/KES': 130.4,
   'XLM/USD': 0.122,
 };
+
+const FEEDS: Feed[] = PAIRS.map((pair) =>
+  pair === 'XLM/USD'
+    ? { pair, symbol: 'XLM', network: 'testnet', contractId: reflector.contractId, rpcUrl: reflector.rpcUrl, invert: false }
+    : { pair, symbol: PAIR_INFO[pair].quote, network: 'mainnet', contractId: reflector.fxContractId, rpcUrl: reflector.fxRpcUrl, invert: true },
+);
 
 const PASSPHRASE = { testnet: Networks.TESTNET, mainnet: Networks.PUBLIC } as const;
 
@@ -95,6 +83,15 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 }
 
 async function simulate(feed: Feed, method: string, ...args: xdr.ScVal[]): Promise<unknown> {
+  try {
+    return await simulateOn(feed.rpcUrl, feed, method, args);
+  } catch (err) {
+    if (feed.network !== 'mainnet' || !reflector.fxRpcBackupUrl) throw err;
+    return simulateOn(reflector.fxRpcBackupUrl, feed, method, args);
+  }
+}
+
+async function simulateOn(rpcUrl: string, feed: Feed, method: string, args: xdr.ScVal[]): Promise<unknown> {
   const tx = new TransactionBuilder(new Account(simSource, '0'), {
     fee: '100',
     networkPassphrase: PASSPHRASE[feed.network],
@@ -104,7 +101,7 @@ async function simulate(feed: Feed, method: string, ...args: xdr.ScVal[]): Promi
     .build();
 
   const sim = await withTimeout(
-    server(feed.rpcUrl).simulateTransaction(tx),
+    server(rpcUrl).simulateTransaction(tx),
     reflector.timeoutMs,
     `${feed.network} ${method}`,
   );
@@ -136,7 +133,17 @@ function toValue(feed: Feed, dec: number, price: bigint): number {
   return feed.invert ? 1 / raw : raw;
 }
 
+export const ROUND_SEC = 300; // Reflector publishes every 5 minutes
+
+// still the oracle's newest price: the round after it isn't due yet
+function isCurrent(rate: Rate | undefined): rate is Rate {
+  const age = rate?.source === 'reflector' && rate.oracleTime ? Date.now() - Date.parse(rate.oracleTime) : -1;
+  return age >= 0 && age < ROUND_SEC * 1000;
+}
+
 async function readFeed(feed: Feed): Promise<Rate> {
+  const held = lastGood.get(feed.pair);
+  if (isCurrent(held) && held.contractId === feed.contractId) return { ...held, fetchedAt: new Date().toISOString() };
   const [dec, data] = await Promise.all([decimals(feed), simulate(feed, 'lastprice', otherAsset(feed.symbol))]);
 
   // lastprice returns Option<PriceData>; None comes back as undefined/null

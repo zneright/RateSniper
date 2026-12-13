@@ -1,10 +1,9 @@
 import { config } from '../config.js';
 import { readDoc, updateDoc } from '../db.js';
 import { PAIRS, type Pair } from '../types.js';
-import { onFreshRate, readPriceAt, readRecentPrices, type PricePoint } from './reflector.js';
+import { onFreshRate, readPriceAt, readRecentPrices, ROUND_SEC, type PricePoint } from './reflector.js';
 
 const KEEP_SEC = 7 * 24 * 3600;
-const ROUND_SEC = 300; // Reflector publishes every 5 minutes
 const BACKFILL_STEP_SEC = 1800;
 const BACKFILL_SPAN_SEC = 24 * 3600;
 
@@ -79,6 +78,8 @@ async function backfillPair(pair: Pair) {
 
   // newest first, and stop at the first gap: that's where Reflector's retention ends
   for (const t of missing.reverse()) {
+    // a free RPC turns us away if we hurry, and live prices need it more than the chart does
+    await new Promise((r) => setTimeout(r, 400));
     const p = await readPriceAt(pair, t);
     if (!p) break;
     add(pair, [p]);

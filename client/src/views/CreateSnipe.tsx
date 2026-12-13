@@ -7,7 +7,7 @@ import { Button, Card, Field, Input, Segmented, Select, CardHeader } from '../co
 import { PageTitle } from './Vault';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { reachOf, reachSentence } from '../lib/reach';
-import { PAIRS, PAIR_BY_ID } from '../lib/pairs';
+import { countryName, defaultPair, pairName, PAIRS, PAIR_BY_ID } from '../lib/pairs';
 import { STELLAR_ADDRESS_RE, formatAmount, formatPct, formatRate } from '../lib/format';
 import type { HistoryRange, Pair, QrPayee, RateMap, Recipient, SnipeDraft } from '../lib/types';
 
@@ -74,29 +74,33 @@ export function CreateSnipe({
   onCreate,
 }: {
   rates: RateMap;
-  // the server can pay a QR Ph code through Gaian
+  // the server can pay QR codes through Gaian
   qrPayouts?: boolean;
   // signed in, but this browser doesn't hold the wallet key
   cantSign?: boolean;
   onCreate: (draft: SnipeDraft) => Promise<unknown>;
 }) {
-  const [form, setForm] = useState<FormState>(() => ({
-    pair: 'USD/PHP',
-    amount: '100',
-    target: '',
-    ...takeDraft(),
-    kind: 'bank',
-    address: '',
-    bank: PAIR_BY_ID['USD/PHP'].banks[0],
-    accountNumber: '',
-    accountName: '',
-    qr: '',
-    sendBy: '',
-    floor: '',
-  }));
+  const [form, setForm] = useState<FormState>(() => {
+    const draft = takeDraft();
+    const pair = draft.pair ?? defaultPair();
+    return {
+      amount: '100',
+      target: '',
+      ...draft,
+      pair,
+      kind: 'bank',
+      address: '',
+      bank: PAIR_BY_ID[pair].banks[0],
+      accountNumber: '',
+      accountName: '',
+      qr: '',
+      sendBy: '',
+      floor: '',
+    };
+  });
   const [payee, setPayee] = useState<QrPayee | null>(null);
   const [via, setVia] = useState<'qr' | 'account'>('qr');
-  const canQr = Boolean(qrPayouts) && form.pair === 'USD/PHP';
+  const canQr = Boolean(qrPayouts) && Boolean(PAIR_BY_ID[form.pair].qrApps);
   const byQr = canQr && via === 'qr' && form.kind === 'bank';
   const [submitted, setSubmitted] = useState(false);
   // 'alert' only messages you when the rate gets there: no amount, recipient or deposit
@@ -122,8 +126,11 @@ export function CreateSnipe({
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
-  const changePair = (pair: Pair) =>
-    setForm((f) => ({ ...f, pair, target: '', floor: '', bank: PAIR_BY_ID[pair].banks[0] }));
+  // a rate, a bank and a QR code all belong to one country
+  const changePair = (pair: Pair) => {
+    setForm((f) => ({ ...f, pair, target: '', floor: '', bank: PAIR_BY_ID[pair].banks[0], qr: '' }));
+    setPayee(null);
+  };
 
   const amount = Number(form.amount);
   const target = Number(form.target);
@@ -199,10 +206,24 @@ export function CreateSnipe({
           />
         }
       />
-    <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[1fr_340px]">
+    <form onSubmit={submit} noValidate className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card>
 
         <div className="space-y-6 px-5 py-5">
+          <Field label="Where is your family?" htmlFor="pair" hint={mode === 'alert' || canQr || !info.country ? undefined : 'You can set a rate for this country. The last step into the bank account is simulated.'}>
+            <Select id="pair" value={form.pair} onChange={(e) => changePair(e.target.value as Pair)}>
+              {countryGroups(Boolean(qrPayouts)).map(([label, pairs]) => (
+                <optgroup key={label} label={t(label)}>
+                  {pairs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {countryName(p)} · {p.id}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+          </Field>
+
           {/* the send / receive ticket */}
           <div className="rounded-2xl border border-line-strong bg-raised/60 p-1.5">
             {mode !== 'alert' && (
@@ -246,7 +267,7 @@ export function CreateSnipe({
                 <label htmlFor="target" className="text-[13px] text-muted">
                   {mode === 'alert' ? t('Alert me when {pair} reaches', { pair: form.pair }) : t('Send when {pair} reaches', { pair: form.pair })}
                 </label>
-                <div className="relative w-36">
+                <div className="relative w-40">
                   <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[13px] text-faint">
                     ≥ {info.prefix}
                   </span>
@@ -260,7 +281,8 @@ export function CreateSnipe({
                     value={form.target}
                     onChange={(e) => set('target', e.target.value)}
                     aria-invalid={!!show('target')}
-                    className="num h-9 w-full rounded-lg border border-line-strong bg-surface pr-2 pl-9 text-[14px] font-semibold outline-none focus:border-accent focus:ring-3 focus:ring-accent/15 aria-[invalid=true]:border-negative/60"
+                    style={{ paddingLeft: 28 + info.prefix.length * 8 }}
+                    className="num h-9 w-full rounded-lg border border-line-strong bg-surface pr-2 text-[14px] font-semibold outline-none focus:border-accent focus:ring-3 focus:ring-accent/15 aria-[invalid=true]:border-negative/60"
                   />
                 </div>
                 {current !== undefined && (
@@ -294,9 +316,9 @@ export function CreateSnipe({
             </div>
 
             <div className="rounded-xl bg-surface px-4 py-3.5 shadow-[0_1px_2px_rgba(12,35,64,0.06)]">
-              <label htmlFor="pair" className="text-[13px] font-medium text-muted">
-                {mode === 'alert' ? t('Rate now') : form.kind === 'bank' && info.base === 'USD' ? t('They receive at least') : t('Pair')}
-              </label>
+              <p className="text-[13px] font-medium text-muted">
+                {mode === 'alert' ? t('Rate now') : form.kind === 'bank' && info.base === 'USD' ? t('They receive at least') : info.base === 'USD' ? t('Worth at least') : t('Pair')}
+              </p>
               <div className="mt-1 flex items-center gap-3">
                 <p className="num min-w-0 flex-1 truncate text-[30px] font-semibold tracking-tight">
                   {mode !== 'alert' && localPayout !== undefined ? (
@@ -313,25 +335,9 @@ export function CreateSnipe({
                     <span className="text-line-strong">—</span>
                   )}
                 </p>
-                <div className="relative shrink-0">
-                  <select
-                    id="pair"
-                    value={form.pair}
-                    onChange={(e) => changePair(e.target.value as Pair)}
-                    className="h-9 appearance-none rounded-full bg-raised pr-8 pl-3.5 text-[14px] font-semibold outline-none focus:ring-3 focus:ring-accent/15"
-                  >
-                    {PAIRS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.id}
-                      </option>
-                    ))}
-                  </select>
-                  <svg aria-hidden viewBox="0 0 16 16" className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-muted">
-                    <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                  </svg>
-                </div>
+                <span className="shrink-0 rounded-full bg-raised px-3.5 py-1.5 text-[14px] font-semibold">{info.quote}</span>
               </div>
-              <p className="mt-1 text-xs text-faint">{info.name}</p>
+              <p className="mt-1 text-xs text-faint">{pairName(info)}</p>
             </div>
           </div>
 
@@ -405,7 +411,8 @@ export function CreateSnipe({
                   value={form.floor}
                   onChange={(e) => set('floor', e.target.value)}
                   aria-invalid={!!show('floor')}
-                  className="num pl-10"
+                  style={{ paddingLeft: 32 + info.prefix.length * 9 }}
+                  className="num"
                 />
               </div>
               {current !== undefined && (
@@ -480,6 +487,8 @@ export function CreateSnipe({
               </Field>
             ) : byQr ? (
               <QrField
+                key={form.pair}
+                pair={form.pair}
                 payee={payee}
                 error={show('qr')}
                 onChange={(qr, to) => {
@@ -523,7 +532,7 @@ export function CreateSnipe({
             {form.kind === 'bank' && (
               <p className="text-xs leading-relaxed text-faint">
                 {byQr
-                  ? t("Gaian pays the pesos in its sandbox, so you can follow a real order but no real pesos move.")
+                  ? t("Gaian pays them in its sandbox, so you can follow a real order but no real money moves.")
                   : t('The last step into the account is simulated. The payout itself settles on Stellar testnet.')}{' '}
                 {canQr && (
                   <button type="button" className="font-medium text-accent hover:underline" onClick={() => setVia(byQr ? 'account' : 'qr')}>
@@ -610,14 +619,26 @@ export function CreateSnipe({
   );
 }
 
+// countries Gaian can pay first, then the ones where that step is simulated
+function countryGroups(qrPayouts: boolean) {
+  const paid = PAIRS.filter((p) => p.country && qrPayouts && p.qrApps);
+  const groups: Array<[string, typeof PAIRS]> = [
+    ['Paid by QR code', paid],
+    ['Last step simulated', PAIRS.filter((p) => p.country && !paid.includes(p))],
+    ['No country', PAIRS.filter((p) => !p.country)],
+  ];
+  return groups.filter(([, pairs]) => pairs.length > 0);
+}
+
 // the landing page's converter hands over the numbers someone was just playing with
-function takeDraft(): { amount?: string; target?: string } {
+function takeDraft(): { pair?: Pair; amount?: string; target?: string } {
   try {
     const raw = sessionStorage.getItem('rs:draft');
     if (!raw) return {};
     sessionStorage.removeItem('rs:draft');
-    const d = JSON.parse(raw) as { amount?: unknown; target?: unknown };
+    const d = JSON.parse(raw) as { pair?: unknown; amount?: unknown; target?: unknown };
     return {
+      ...(typeof d.pair === 'string' && d.pair in PAIR_BY_ID ? { pair: d.pair as Pair } : {}),
       ...(typeof d.amount === 'string' && d.amount ? { amount: d.amount } : {}),
       ...(typeof d.target === 'string' && d.target ? { target: d.target } : {}),
     };

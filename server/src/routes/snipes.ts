@@ -8,7 +8,7 @@ import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
 import { checkQr } from '../services/gaian.js';
-import { QrError, readQrPh } from '../services/qrph.js';
+import { QrError, readQr } from '../services/qr.js';
 import { isWallet, NotSent, relayAddress } from '../services/passkey.js';
 import { settlementAddress } from '../services/treasury.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
@@ -32,11 +32,10 @@ function parseRecipient(raw: unknown, pair: Pair): Recipient | string {
     return StrKey.isValidEd25519PublicKey(address) ? { kind: 'stellar', address } : 'Invalid Stellar address';
   }
   if (r.kind === 'bank' && r.qr) {
-    if (pair !== 'USD/PHP') return 'QR Ph codes only work with USD/PHP';
     const qr = str(r.qr, 512);
     try {
       // who gets paid comes from the code itself, never from what was typed next to it
-      const to = readQrPh(qr);
+      const to = readQr(qr, pair);
       return { kind: 'bank', bank: to.bank, accountNumber: to.account, accountName: to.name, qr };
     } catch (err) {
       return (err as Error).message;
@@ -121,12 +120,13 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
 
 // a payout to the vault itself would just disappear into everyone's deposits
 const OWN_VAULT = "That's one of RateSniper's own accounts. Enter the address of the person you're paying.";
-// asks our payout partner whether it can pay this code, before anyone deposits
-async function badQr(r: Recipient): Promise<string | undefined> {
-  if (r.kind !== 'bank' || !r.qr) return undefined;
+// Asks our payout partner whether it can pay this code, and who it pays, before anyone
+// deposits. A string back is what's wrong with it.
+async function resolveQr(r: Recipient, pair: Pair): Promise<Recipient | string> {
+  if (r.kind !== 'bank' || !r.qr) return r;
   if (!gaianConfigured) return 'QR payouts are not set up on this server';
-  return checkQr(r.qr).then(
-    () => undefined,
+  return checkQr(r.qr, pair).then(
+    (to) => ({ ...r, bank: to.bank, accountNumber: to.account, accountName: to.name }),
     (err) => {
       if (err instanceof QrError) return err.message;
       throw err;
@@ -146,7 +146,9 @@ const demoOnly: RequestHandler<{ id: string }> = (_req, res, next) => (config.de
 const sameRecipient = (a: Recipient, b: Recipient) =>
   a.kind === 'stellar' || b.kind === 'stellar'
     ? a.kind === 'stellar' && b.kind === 'stellar' && a.address === b.address
-    : a.bank === b.bank && a.accountNumber === b.accountNumber && a.accountName === b.accountName && a.qr === b.qr;
+    : a.qr || b.qr
+      ? a.qr === b.qr
+      : a.bank === b.bank && a.accountNumber === b.accountNumber && a.accountName === b.accountName;
 
 snipesRouter.get('/', async (req, res, next) => {
   try {
@@ -168,8 +170,8 @@ snipesRouter.post('/', async (req, res, next) => {
     }
     if (!(await canActFor(req, parsed.owner))) return void res.status(401).json(NEEDS_SIGN_IN);
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
-    const qrProblem = await badQr(parsed.recipient);
-    if (qrProblem) return void res.status(400).json({ error: qrProblem });
+    const recipient = await resolveQr(parsed.recipient, parsed.pair);
+    if (typeof recipient === 'string') return void res.status(400).json({ error: recipient });
     const open = (await listSnipes()).filter((s) => s.owner === parsed.owner && (s.status === 'WATCHING' || s.status === 'AWAITING_DEPOSIT'));
     if (open.length >= MAX_OPEN) return void res.status(409).json({ error: 'You have 50 snipes open. Cancel one before adding another.' });
     // best effort: a missing reference rate only means no savings line later
@@ -179,6 +181,7 @@ snipesRouter.post('/', async (req, res, next) => {
     const deposit = parsed.kind === 'alert' ? undefined : await planDeposit(id, parsed.amount * (parsed.plan?.months ?? 1));
     const snipe = await insertSnipe({
       ...parsed,
+      recipient,
       plan: parsed.plan && deposit ? { ...parsed.plan, shares: splitShares(deposit.amount, parsed.plan.months) } : undefined,
       id,
       status: deposit ? 'AWAITING_DEPOSIT' : 'WATCHING',
@@ -221,13 +224,13 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     });
     if (typeof parsed === 'string') return void res.status(400).json({ error: parsed });
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
-    const qrProblem = has('recipient') ? await badQr(parsed.recipient) : undefined;
-    if (qrProblem) return void res.status(400).json({ error: qrProblem });
+    const recipient = has('recipient') ? await resolveQr(parsed.recipient, snipe.pair) : snipe.recipient;
+    if (typeof recipient === 'string') return void res.status(400).json({ error: recipient });
     // last, so an approval isn't used up by an edit that was going to be refused anyway
-    if (!sameRecipient(parsed.recipient, snipe.recipient) && !(await approvedBy(snipe.owner, body.proof))) return void res.status(403).json(NEEDS_APPROVAL);
+    if (!sameRecipient(recipient, snipe.recipient) && !(await approvedBy(snipe.owner, body.proof))) return void res.status(403).json(NEEDS_APPROVAL);
     const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       targetRate: parsed.targetRate,
-      recipient: parsed.recipient,
+      recipient,
       sendBy: parsed.sendBy,
       floorRate: parsed.floorRate,
       editedAt: new Date().toISOString(),

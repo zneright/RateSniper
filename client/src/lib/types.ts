@@ -1,4 +1,7 @@
-export type Pair = 'USD/PHP' | 'USD/TRY' | 'XLM/USD';
+export type Pair =
+  | 'USD/PHP' | 'USD/BRL' | 'USD/ARS' | 'USD/PEN' | 'USD/COP'
+  | 'USD/TRY' | 'USD/MXN' | 'USD/INR' | 'USD/NGN' | 'USD/KES'
+  | 'XLM/USD';
 
 export type SnipeStatus = 'AWAITING_DEPOSIT' | 'WATCHING' | 'EXECUTING' | 'EXECUTED' | 'FAILED' | 'CANCELLED' | 'ALERTED';
 
@@ -6,7 +9,7 @@ export type Recipient =
   | { kind: 'stellar'; address: string }
   | { kind: 'bank'; bank: string; accountNumber: string; accountName: string; qr?: string };
 
-// who a QR Ph code pays, read by the server
+// who a QR code pays, read by the server
 export interface QrPayee {
   bank: string;
   account: string;
@@ -14,9 +17,10 @@ export interface QrPayee {
   city?: string;
 }
 
-// the peso side of a QR payout
+// the last step of a QR payout, in the family's currency. HELD: Gaian failed after we paid
+// it, and the refund waits for a check on our side
 export interface LocalPayout {
-  status: 'PAYING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  status: 'PAYING' | 'PROCESSING' | 'HELD' | 'COMPLETED' | 'FAILED';
   amount?: number;
   rate?: number;
   feeUsd?: number;

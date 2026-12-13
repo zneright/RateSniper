@@ -2,6 +2,7 @@ import { config, fystackConfigured, gaianConfigured } from '../config.js';
 import type { PayoutProviderName, PayoutReceipt, Snipe } from '../types.js';
 import { getRate } from './reflector.js';
 import { isPasskeyWallet, relayAddress } from './passkey.js';
+import { maskAccount } from './qr.js';
 import { describe, sendPayment, settlementAddress, settlementKey, treasuryInfo, txSucceeded } from './treasury.js';
 
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
@@ -44,7 +45,7 @@ function bankNote(snipe: Snipe): string | undefined {
   // Gaian takes it from here and reports on its own
   if (snipe.recipient.qr && gaianConfigured) return undefined;
   const { bank, accountNumber } = snipe.recipient;
-  return `Settled on Stellar to the off-ramp account. ${bank} ••${accountNumber.slice(-4)} payout is simulated in sandbox.`;
+  return `Settled on Stellar to the off-ramp account. ${bank} ${maskAccount(accountNumber)} payout is simulated in sandbox.`;
 }
 
 const joinNotes = (...notes: unknown[]) => notes.filter((n): n is string => typeof n === 'string' && n !== '').join('. ') || undefined;

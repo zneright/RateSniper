@@ -29,15 +29,17 @@ function dollar(mat: THREE.Material) {
   return g;
 }
 
-function peso(mat: THREE.Material) {
+// a house: wherever home is, the money ends up there
+function house(mat: THREE.Material) {
   const g = new THREE.Group();
-  g.add(stroke([v(-0.17, 0.43), v(-0.17, -0.47)], 0.052, mat));
-  g.add(stroke([v(-0.17, 0.43), v(-0.05, 0.43), ...arc(0.03, 0.2, 0.23, 80, -80), v(-0.05, -0.03), v(-0.17, -0.03)], 0.052, mat));
-  for (const y of [0.28, 0.12]) g.add(stroke([v(-0.34, y), v(0.38, y)], 0.032, mat));
+  const line = (...points: THREE.Vector3[]) => points.slice(1).forEach((p, i) => g.add(stroke([points[i], p], 0.048, mat)));
+  line(v(-0.5, 0.03), v(0, 0.48), v(0.5, 0.03));
+  line(v(-0.34, 0.14), v(-0.34, -0.44), v(0.34, -0.44), v(0.34, 0.14));
+  line(v(-0.1, -0.42), v(-0.1, -0.12), v(0.1, -0.12), v(0.1, -0.42));
   return g;
 }
 
-// A coin of radius 1: dollars on the front (+z), pesos on the back.
+// A coin of radius 1: dollars on the front (+z), home on the back.
 export function makeCoin() {
   const coin = new THREE.Group();
   const steel = metal('#c9d6e4', 0.22);
@@ -66,7 +68,7 @@ export function makeCoin() {
 
   for (const [color, sign, back] of [
     ['#2f63cf', dollar, false],
-    ['#e0a93c', peso, true],
+    ['#e0a93c', house, true],
   ] as const) {
     const face = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.8, 72), metal(color, 0.34));

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { RateChart } from '../components/RateChart';
-import { Button, Card, CardHeader, Segmented } from '../components/ui';
+import { Button, Card, CardHeader, Segmented, Select } from '../components/ui';
 import { useRateHistory } from '../hooks/useRateHistory';
 import { t } from '../i18n';
-import { PAIRS } from '../lib/pairs';
+import { countryName, defaultPair, pairName, PAIRS } from '../lib/pairs';
 import { formatAmount, formatPct, formatRate, savingsOf } from '../lib/format';
 import { explorerContractUrl } from '../lib/stellar';
 import type { HistoryRange, Pair, RateMap, Snipe } from '../lib/types';
@@ -38,7 +38,7 @@ export function Vault({
   const sent = executed.reduce((sum, s) => sum + s.amount, 0);
   const locked = watching.reduce((sum, s) => sum + s.amount, 0);
   const held = watching.reduce((sum, s) => sum + (s.deposit?.txHash ? Number(s.deposit.amount) : 0), 0);
-  const [chartPair, setChartPair] = useState<Pair>('USD/PHP');
+  const [chartPair, setChartPair] = useState<Pair>(() => snipes.find((s) => s.status === 'WATCHING')?.pair ?? defaultPair());
   const [range, setRange] = useState<HistoryRange>('24h');
   const history = useRateHistory(chartPair, range);
   const chartRate = rates[chartPair]?.value;
@@ -97,11 +97,15 @@ export function Vault({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Segmented<Pair>
-              value={chartPair}
-              onChange={setChartPair}
-              options={PAIRS.map((p) => ({ value: p.id, label: p.id }))}
-            />
+            <div className="w-56">
+              <Select aria-label={t('Pair')} value={chartPair} onChange={(e) => setChartPair(e.target.value as Pair)} className="h-10 text-[14px]">
+                {PAIRS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id} · {countryName(p)}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <Segmented<HistoryRange>
               value={range}
               onChange={setRange}
@@ -136,7 +140,7 @@ export function Vault({
             </Button>
           }
         />
-        <ul className="divide-y divide-line">
+        <ul className="-mb-px grid lg:grid-cols-2">
           {PAIRS.map((p) => {
             const r = rates[p.id];
             const rate = r?.value;
@@ -144,7 +148,7 @@ export function Vault({
             const nearest = targets.length ? Math.min(...targets) : undefined;
             const gap = nearest !== undefined && rate ? ((nearest - rate) / rate) * 100 : undefined;
             return (
-              <li key={p.id} className="flex items-center gap-4 px-5 py-4">
+              <li key={p.id} className="flex min-w-0 items-center gap-4 border-b border-line px-5 py-4 lg:odd:border-r">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-[12px] font-semibold text-muted">
                   {p.id.split('/')[1]}
                 </span>
@@ -153,11 +157,11 @@ export function Vault({
                   <p className="truncate text-[13px] text-muted">
                     {r ? (
                       <a href={explorerContractUrl(r.contractId, r.network)} target="_blank" rel="noreferrer" className="hover:text-fg" title={r.contractId}>
-                        {p.name} · Reflector {r.network === 'mainnet' ? 'FX' : 'testnet'}
+                        {pairName(p)} · Reflector {r.network === 'mainnet' ? 'FX' : 'testnet'}
                         {r.source !== 'reflector' && <span className="text-warn"> · {r.source}</span>}
                       </a>
                     ) : (
-                      p.name
+                      pairName(p)
                     )}
                   </p>
                 </div>

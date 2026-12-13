@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { maskAccount } from '../services/qr.js';
 import { getSnipe } from '../store.js';
 import type { Snipe } from '../types.js';
 
@@ -10,10 +11,10 @@ function maskRecipient(s: Snipe) {
   const r = s.recipient;
   if (r.kind === 'stellar') return { kind: 'stellar' as const, label: `${r.address.slice(0, 4)}…${r.address.slice(-4)}` };
   const first = r.accountName.trim().split(/\s+/)[0] ?? '';
-  return { kind: 'bank' as const, label: `${r.bank} ••${r.accountNumber.slice(-4)}`, name: first };
+  return { kind: 'bank' as const, label: `${r.bank} ${maskAccount(r.accountNumber)}`, name: first };
 }
 
-// why a peso payout failed is the owner's business, so only the state is shown
+// why a local payout failed is the owner's business, so only the state is shown
 function localPart(s: Snipe) {
   const l = s.local;
   if (!l) return s.recipient.kind === 'bank' && s.recipient.qr ? { status: 'PAYING' as const } : undefined;

@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
 import { t } from '../i18n';
 import { checkQr } from '../lib/api';
+import { maskAccount } from '../lib/format';
 import { readQrImage, SAMPLE_QR } from '../lib/qr';
-import type { QrPayee } from '../lib/types';
+import { PAIR_BY_ID } from '../lib/pairs';
+import type { Pair, QrPayee } from '../lib/types';
 import { Icon } from './Icon';
 import { Button, Field, Input, Spinner } from './ui';
 
-// The family's QR Ph code, as a picture or as text. Only a code the server has read and
+// The family's payment QR code, as a picture or as text. Only a code the server has read and
 // our payout partner can pay is handed back.
-export function QrField({ payee, error, onChange }: { payee: QrPayee | null; error?: string; onChange: (qr: string, payee: QrPayee | null) => void }) {
+export function QrField({ pair, payee, error, onChange }: { pair: Pair; payee: QrPayee | null; error?: string; onChange: (qr: string, payee: QrPayee | null) => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -23,7 +25,7 @@ export function QrField({ payee, error, onChange }: { payee: QrPayee | null; err
     if (!qr) return setBusy(false);
     setBusy(true);
     try {
-      const to = await checkQr(qr);
+      const to = await checkQr(qr, pair);
       if (asked.current === qr) onChange(qr, to);
     } catch (err) {
       if (asked.current === qr) setProblem(err instanceof Error ? err.message : "That doesn't look like a payment QR code");
@@ -52,7 +54,7 @@ export function QrField({ payee, error, onChange }: { payee: QrPayee | null; err
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{payee.name}</p>
           <p className="num truncate text-[13px] text-muted">
-            {payee.bank} ••{payee.account.slice(-4)}
+            {payee.bank} {payee.account.includes('@') ? payee.account : maskAccount(payee.account)}
             {payee.city && ` · ${payee.city}`}
           </p>
         </div>
@@ -72,10 +74,10 @@ export function QrField({ payee, error, onChange }: { payee: QrPayee | null; err
 
   return (
     <Field
-      label="Their QR Ph code"
+      label="Their payment QR code"
       htmlFor="qr"
       error={problem ?? error}
-      hint="In GCash, Maya or a bank app they open Receive or My QR and send you the picture."
+      hint={t('In {apps} or a bank app they open their own QR code for receiving money and send you the picture.', { apps: PAIR_BY_ID[pair].qrApps ?? '' })}
     >
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
@@ -106,7 +108,7 @@ export function QrField({ payee, error, onChange }: { payee: QrPayee | null; err
           e.target.value = '';
         }}
       />
-      <button type="button" className="text-[13px] font-medium text-accent hover:underline" onClick={() => void check(SAMPLE_QR)}>
+      <button type="button" className="text-[13px] font-medium text-accent hover:underline" onClick={() => void check(SAMPLE_QR[pair] ?? '')}>
         {t('No code at hand? Use a sample')}
       </button>
     </Field>

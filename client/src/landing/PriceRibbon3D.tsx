@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { t } from '../i18n';
 import type { PricePoint } from '../lib/types';
 
 const ROYAL = new THREE.Color('#2754ba');
@@ -175,7 +176,7 @@ export default function PriceRibbon3D({
     renderer.setClearColor(0x000000, 0);
     el.appendChild(renderer.domElement);
     // absolute, so the canvas never props its column open wider than the screen
-    Object.assign(renderer.domElement.style, { position: 'absolute', inset: '0', display: 'block' });
+    Object.assign(renderer.domElement.style, { position: 'absolute', inset: '0', display: 'block', width: '100%', height: '100%' });
 
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xffffff, MIST, 1.15));
@@ -274,5 +275,5 @@ export default function PriceRibbon3D({
     api.current?.setData(points, target);
   }, [points, target]);
 
-  return <div ref={host} className="absolute inset-0 overflow-hidden" aria-label="USD/PHP over the last 24 hours, in 3D" role="img" />;
+  return <div ref={host} className="absolute inset-0 overflow-hidden" aria-label={t('The rate over the last 24 hours')} role="img" />;
 }

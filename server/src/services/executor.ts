@@ -126,7 +126,7 @@ async function attempt(snipe: Snipe, resumed: boolean): Promise<Snipe> {
       error: undefined,
     });
     console.log(`[exec] ${snipe.id} paid via ${receipt.provider} ${receipt.txHash ?? receipt.reference}`);
-    // the pesos follow on their own, nobody has to wait here for them
+    // the family's payment follows on its own, nobody has to wait here for them
     if (receipt.status === 'SUCCESS') void followLocal(snipe.id).then(() => returnIfUnpaid(snipe.id));
     return done!;
   } finally {
@@ -199,7 +199,7 @@ async function forwardRefund(snipe: Snipe): Promise<Snipe> {
   }
 }
 
-// The pesos were turned down on the spot: send the deposit home now, not on the next check.
+// The local payment was turned down on the spot: send the deposit home now, not on the next check.
 async function returnIfUnpaid(id: string) {
   const s = await getSnipe(id).catch(() => undefined);
   if (s?.refund?.fromPayoutAccount && s.refund.status === 'PENDING') await followRefund(s);

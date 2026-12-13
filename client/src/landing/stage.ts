@@ -34,7 +34,7 @@ export function mountStage(el: HTMLElement, { fov = 30, still, onResize, onFrame
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 1.75));
   renderer.setClearColor(0x000000, 0);
   // absolute, so the canvas never props its column open wider than the screen
-  Object.assign(renderer.domElement.style, { position: 'absolute', inset: '0', display: 'block' });
+  Object.assign(renderer.domElement.style, { position: 'absolute', inset: '0', display: 'block', width: '100%', height: '100%' });
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();

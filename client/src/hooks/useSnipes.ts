@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { useToast } from '../components/Toast';
 import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit, type WalletProof } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
-import { formatAmount, formatRate, formatSavings, pesosPending, savingsOf } from '../lib/format';
+import { formatLocal, formatRate, formatSavings, localPending, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
 
 const PROVIDER = { fystack: 'Fystack', 'stellar-testnet': 'the testnet treasury' } as const;
@@ -63,13 +63,13 @@ export function useSnipes(
         if (!before || before === stateKey(s) || s.id === inFlight.current) continue;
         const [wasStatus, wasPayout] = before.split(':');
 
-        // the payout was announced already, this is the peso side moving along
+        // the payout was announced already, this is the last step moving along
         if (s.status === 'EXECUTED' && wasStatus === 'EXECUTED' && wasPayout === 'SUCCESS') {
           if (s.local?.status === 'COMPLETED') {
             toast({
               tone: 'ok',
-              title: 'Peso payout completed',
-              body: t("{amount} through Gaian's sandbox. No real pesos moved.", { amount: `₱${formatAmount(s.local.amount)}` }),
+              title: 'Your family was paid',
+              body: t("{amount} through Gaian's sandbox. No real money moved.", { amount: formatLocal(s.pair, s.local.amount) }),
               link: s.local.explorerUrl ? { href: s.local.explorerUrl, label: 'View transaction' } : undefined,
             });
           }
@@ -151,8 +151,8 @@ export function useSnipes(
     return () => window.clearInterval(id);
   }, [refresh, intervalMs, gate.ready, gate.message]);
 
-  // the peso side takes seconds, so look more often while one is under way
-  const waiting = snipes.some(pesosPending);
+  // the last step takes seconds, so look more often while one is under way
+  const waiting = snipes.some(localPending);
   useEffect(() => {
     if (!waiting) return;
     const id = window.setInterval(refresh, 3_000);
