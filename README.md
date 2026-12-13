@@ -17,7 +17,7 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 | Tool | Where it shows up in RateSniper |
 |---|---|
 | **Stellar testnet** | Every deposit, payout and refund is a Stellar transaction you can open on stellar.expert. Horizon for balances, Friendbot for new wallets. |
-| **Soroban** | Our own escrow contract in [`contracts/escrow`](contracts/escrow/src/lib.rs). When it's switched on, it holds each deposit until the rate arrives, and the sender can take the money back without us. |
+| **Soroban** | Our own escrow contract in [`contracts/escrow`](contracts/escrow/src/lib.rs). It holds each deposit until the rate arrives, and the sender can take the money back without us. It can be switched off, and it's on in the live demo. |
 | **Fystack** (sponsored track) | The MPC wallet that sends every payout (and holds deposits when the escrow contract is off), with a policy rule that auto-approves small testnet withdrawals. |
 | **Gaian** (sponsored track) | Pays the family in their own currency in 5 countries: the Philippines, Brazil, Argentina, Peru and Colombia. Paste or upload their payment QR code, and once the rate hits, our payout account pays a Gaian sandbox order with testnet USDC on Stellar. |
 | **Reflector** (ecosystem tool) | The SEP-40 price oracle. The worker reads it every minute to decide when a snipe fires, and the charts use its price history. |
@@ -27,8 +27,8 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 ### Try it in a minute
 
 1. Open https://rate-sniper.vercel.app, press **Log in** and pick Google, email or a passkey. You get a Stellar testnet wallet. Fill in a name and country, and press **Skip for now** at the ID check.
-2. Press **Fund** for 10,000 free test XLM, then make a snipe and press **Create and deposit**. With Google or email you add a passkey the first time. For a QR recipient, press **Use demo ID**.
-3. Go to **Snipes** and press **Simulate rate hit**. Your deposit goes out through Fystack and you get a stellar.expert link in about five seconds. With a QR recipient (press **Use a sample** if you don't have a code), Gaian's order completes a few seconds later.
+2. Press **Fund** for 10,000 free test XLM, then make a snipe and press **Create and deposit**. With Google or email you add a passkey the first time, and Cavos shows an **Approve** screen for the smart contract. For a QR recipient, press **Use demo ID**.
+3. Go to **Snipes** and press **Simulate rate hit**. The contract releases your deposit, Fystack sends it on, and you get a stellar.expert link in about ten seconds. With a QR recipient (press **Use a sample** if you don't have a code), Gaian's order completes a few seconds later.
 
 The server runs on Render's free plan and can take up to a minute to wake up on the first visit.
 
