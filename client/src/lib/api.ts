@@ -47,6 +47,8 @@ export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: nu
 
 export interface Health {
   ok: boolean;
+  // older servers don't say, and those have the demo buttons
+  demo?: boolean;
   network: string;
   startedAt: string;
   uptimeSec: number;
@@ -110,20 +112,31 @@ export const authChallenge = (account: string) =>
 export const authToken = (transaction: string) =>
   api<{ token: string; account: string; expiresAt: string }>('/api/auth/token', { method: 'POST', body: JSON.stringify({ transaction }) });
 
+// ends the login on the server as well; if that fails it still runs out within a day
+export const endSession = () => void api('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => undefined);
+
 export interface WalletSession {
   token: string;
   account: string;
   expiresAt: string;
 }
 export const passkeyChallenge = () => api<{ challenge: string }>('/api/passkey/challenge', { method: 'POST' });
-export const passkeyToken = (assertion: { keyId: string; clientDataJSON: string; authenticatorData: string; signature: string }) =>
+export interface PasskeyAnswer {
+  keyId: string;
+  clientDataJSON: string;
+  authenticatorData: string;
+  signature: string;
+}
+export const passkeyToken = (assertion: PasskeyAnswer) =>
   api<WalletSession>('/api/passkey/token', { method: 'POST', body: JSON.stringify(assertion) });
 // puts the wallet on-chain, so it waits for a ledger or two
 export const createPasskeyWallet = (signedXdr: string) =>
   api<WalletSession>('/api/passkey/wallets', { method: 'POST', body: JSON.stringify({ signedXdr }), timeoutMs: 60_000 });
 export const passkeyBalance = (address: string, signal?: AbortSignal) => api<{ xlm: number }>(`/api/passkey/balance/${address}`, signal && { signal });
 
-export type SnipeEdit = Partial<Pick<Snipe, 'targetRate' | 'recipient'>> & { sendBy?: string | null; floorRate?: number | null };
+// a fresh signature from the wallet, needed to change who gets paid
+export type WalletProof = PasskeyAnswer | { transaction: string };
+export type SnipeEdit = Partial<Pick<Snipe, 'targetRate' | 'recipient'>> & { sendBy?: string | null; floorRate?: number | null; proof?: WalletProof };
 export const editSnipe = (id: string, patch: SnipeEdit) => api<Snipe>(`/api/snipes/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
 
 export const startNextMonth = (id: string) =>

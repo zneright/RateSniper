@@ -3,8 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useCavos } from '@cavos/kit/react';
 import { clearSession } from '../lib/session';
 import { walletErrorText } from '../lib/walletErrors';
-import type { DepositRequest } from '../lib/api';
-import { signPasskeyTransfer } from '../lib/passkey';
+import { authChallenge, endSession, type DepositRequest, type WalletProof } from '../lib/api';
+import { answerWithPasskey, signPasskeyTransfer } from '../lib/passkey';
 import { USDC_ISSUER } from '../lib/stellar';
 import { usePasskey } from './usePasskey';
 
@@ -45,6 +45,13 @@ export function useWallet() {
   );
 
   const signDeposit = useCallback((d: DepositRequest) => ('call' in d ? signPasskeyTransfer(d.call) : signXdr(d.xdr)), [signXdr]);
+
+  // a login alone can't change who gets paid, the wallet has to sign for it
+  const approve = useCallback(async (): Promise<WalletProof> => {
+    if (viaPasskey) return answerWithPasskey();
+    const { transaction } = await authChallenge(address!);
+    return { transaction: await signXdr(transaction) };
+  }, [viaPasskey, address, signXdr]);
 
   const signInWithCavos = () => {
     setDialogOpen(false);
@@ -100,12 +107,16 @@ export function useWallet() {
     walletReady: viaPasskey || Boolean(stellar),
     signOut: async () => {
       if (viaPasskey) return passkey.signOut();
-      if (address) clearSession(address);
+      if (address) {
+        endSession();
+        clearSession(address);
+      }
       await cavos.logout();
     },
     addUsdcTrustline,
     signXdr,
     signDeposit,
+    approve,
     trustlinePending,
   };
 }

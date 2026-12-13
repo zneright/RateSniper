@@ -114,6 +114,8 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 ### Things I spent time on
 
 - **Proving the wallet is yours.** Knowing an address isn't enough to see or touch its snipes. When you sign in, the server sends a SEP-10 style challenge transaction, your Cavos wallet signs it (nothing is submitted), and the server checks that signature against the account's signers on Horizon before issuing a 24-hour session. Listing, creating, funding, simulating and cancelling a wallet's snipes, and linking Telegram, all require it.
+- **A stolen login can't redirect money.** Changing who gets paid needs a new signature from the wallet itself, on top of the login. Each signature works once, and so does each login proof. Logging out ends the session on the server too.
+- **Recipients are encrypted before they're stored.** With `DATA_KEY` set, names, account numbers and QR codes are kept as AES-256-GCM, tied to their snipe. The server refuses to start with the wrong key instead of paying the wrong person.
 - **Passkey wallets without trusting the relay.** A passkey wallet can't pay fees, so the server submits for it, but only two things: a new wallet running the known Passkey Kit code, and a transfer that matches a snipe's deposit exactly. The wallet contract checks the passkey signature itself, so the server can't move its funds. Passkey sign-in checks the site, a one-time challenge and the signature against the key used to create the wallet.
 - **Refunds to a passkey wallet take two transfers.** Fystack can't pay a `C…` address, so it pays the relay account and the relay passes the same amount on. Each hash is saved before it's sent, so a restart in between picks up where it stopped instead of paying again.
 - **Checking what the user signs.** The server builds the deposit, but it also checks the signed result before submitting: right sender, vault, amount, asset and memo, or it's rejected. If Horizon times out, the hash is already saved and the worker confirms the deposit later. Unsigned snipes are dropped after 30 minutes.
@@ -128,7 +130,7 @@ Client: React 19, Vite, TypeScript, Tailwind. Server: Node, Express 5, TypeScrip
 ### Honest notes
 
 - **The FX pairs come from Reflector mainnet.** Reflector's testnet FX feed doesn't list PHP or TRY. The server reads them from the mainnet FX contract through a read-only simulation: no account, no signature, no funds. XLM/USD comes from the testnet feed. Everything that moves money is testnet.
-- **The pesos are a sandbox order.** Gaian's sandbox runs the whole order and reports it completed, but nothing reaches a real GCash or bank account. If Gaian can't take an order, the app says that part is simulated instead of calling it paid.
+- **The pesos are a sandbox order.** Gaian's sandbox runs the whole order and reports it completed, but nothing reaches a real GCash or bank account. If Gaian can't take an order, the snipe is marked failed and the deposit goes back to the sender. Once Gaian has been paid there is no automatic refund, and the app says that part is simulated.
 - **One approved test user.** Gaian wants an ID check for whoever sends. Every sandbox order uses the same approved test user. A real launch needs a check per sender.
 - **We cover Gaian's fee here.** The family gets exactly the pesos shown at the rate that fired, and our testnet payout account pays the fee and any gap to Gaian's own rate. A real service would have to price that in.
 - **Deposits are held by the vault, not a smart contract.** Your XLM sits in the Fystack MPC wallet until the snipe fires or you cancel it. An on-chain escrow would remove that trust. I kept to a custodial MPC vault for this build because it is how a hosted remittance service holds funds today, and it keeps every moving part on tools I could test end to end in two weeks. Moving deposits into an escrow (Trustless Work, for example) is the obvious next step.
@@ -176,7 +178,7 @@ Nothing to set up, but a passkey belongs to the domain it was made on: one from 
 3. Create an API key: **Server Secret**, role **Proposer**. Put the key, secret, workspace ID and wallet ID in `server/.env`. Set `FYSTACK_ASSET=XLM` and `FYSTACK_ASSET_ID=c3f7a0b2-4d8e-4f26-8b3c-9e5d2f7a1b66`.
 4. Run `npm run fystack:info` in `server/`. It lists what your key can see, so you can confirm the wallet and assets.
 5. Turn on 2FA for your account. Fystack asks for it on manual approvals.
-6. **Auto-approve payouts:** go to Wallet → Settings → **Policy rules** → Create Policy. Add a rule with **Trigger action** `Withdrawal create`, **Effect** `ALLOW`, and the condition **Withdrawal · Asset Symbol** is any of `XLM`. Attach it to your wallet and enable it. Withdrawals that don't match the rule still wait for an approval.
+6. **Auto-approve payouts:** go to Wallet → Settings → **Policy rules** → Create Policy. Add a rule with **Trigger action** `Withdrawal create`, **Effect** `ALLOW`, and the condition **Withdrawal · Asset Symbol** is any of `XLM`. If the page offers an amount condition, add a limit too, so a stolen server key can't empty the wallet without an approval. Attach it to your wallet and enable it. Withdrawals that don't match the rule still wait for an approval.
 
 ### Gaian (optional, sandbox only)
 
@@ -209,6 +211,8 @@ With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If 
 - `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://ratesniper.vercel.app`. Comma-separate it if you also want localhost.
 - `TREASURY_SECRET` = the `secret` from your local `server/data/treasury.json`. Free instances have no disk; without this, a new treasury is generated on every deploy.
 - `DATABASE_URL` = the **internal** URL of a Render Postgres database in the same region. The Blueprint creates one for you.
+- `SESSION_SECRET` signs logins and `DATA_KEY` encrypts recipients. Use two different random values of 32 characters or more, for example from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep a copy of `DATA_KEY`: without it the stored recipients can't be read. Both are optional.
+- `DEMO_MODE=false` turns off the **Simulate** and **Run next month now** buttons.
 - The Fystack and Gaian variables from your local `.env`. Leave `SETTLEMENT_ADDRESS` empty, because the server has to hold that account's key to pay Gaian.
 
 Snipes, receipts, Telegram links and price history live in Postgres, so they survive restarts and deploys. If the server stops halfway through a deposit, payout or refund, it finishes the job when it comes back. `/api/health` shows which storage is in use.

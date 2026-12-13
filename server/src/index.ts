@@ -1,7 +1,8 @@
 import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import { config } from './config.js';
-import { ensureStore } from './store.js';
+import { usingDb } from './db.js';
+import { ensureStore, sealStored } from './store.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { passkeyRouter } from './routes/passkey.js';
@@ -75,6 +76,9 @@ app.listen(config.port, (err?: Error) => {
 
   // the treasury doubles as the bank/QR settlement account, so set it up either way
   ensureTreasury().catch((err) => console.warn('[treasury] setup failed, will retry on first payout:', err.message));
+
+  // waits for the old server to finish first during a deploy: it can't read encrypted recipients
+  setTimeout(() => sealStored().catch((err) => console.warn('[store] could not encrypt older recipients:', err.message)), usingDb ? 2 * 60_000 : 0);
 
   startAlerts();
   startTelegram().catch((err) => console.warn('[telegram] stopped:', err.message));

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { useToast } from '../components/Toast';
-import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit } from '../lib/api';
+import { cancelSnipe, createSnipe, editSnipe, startNextMonth, type SnipeEdit, getDeposit, type DepositRequest, listSnipes, simulateSnipe, submitDeposit, type WalletProof } from '../lib/api';
 import { walletErrorText } from '../lib/walletErrors';
 import { formatAmount, formatRate, formatSavings, pesosPending, savingsOf } from '../lib/format';
 import type { Snipe, SnipeDraft } from '../lib/types';
@@ -37,6 +37,7 @@ export function useSnipes(
   owner: string,
   signDeposit?: (d: DepositRequest) => Promise<string>,
   gate: SnipeGate = { ready: true, message: null },
+  approve?: () => Promise<WalletProof>,
   intervalMs = 10_000,
 ) {
   const toast = useToast();
@@ -213,11 +214,11 @@ export function useSnipes(
   // errors go back to the form so it can show them next to the fields
   const edit = useCallback(
     async (id: string, patch: SnipeEdit) => {
-      const updated = await editSnipe(id, patch);
+      const updated = await editSnipe(id, patch.recipient && approve ? { ...patch, proof: await approve().catch((err) => Promise.reject(new Error(errText(err)))) } : patch);
       upsert(updated);
       toast({ tone: 'ok', title: 'Snipe updated', body: t('Now watching {pair} for {rate}.', { pair: updated.pair, rate: formatRate(updated.pair, updated.targetRate) }) });
     },
-    [toast],
+    [toast, approve],
   );
 
   const create = useCallback(

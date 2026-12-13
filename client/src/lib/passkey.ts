@@ -1,4 +1,4 @@
-import { ApiError, createPasskeyWallet, passkeyChallenge, passkeyToken, type DepositCall } from './api';
+import { ApiError, createPasskeyWallet, endSession, passkeyChallenge, passkeyToken, type DepositCall, type PasskeyAnswer } from './api';
 import { clearSession, onSessionChange, saveSession, sessionFor } from './session';
 
 // Passkey wallets: a Stellar smart contract that only obeys the passkey on your device.
@@ -36,7 +36,10 @@ function remember(wallet: PasskeyWallet) {
 export function forgetPasskey() {
   const w = currentPasskey();
   localStorage.removeItem(KEY);
-  if (w) clearSession(w.address);
+  if (w) {
+    endSession();
+    clearSession(w.address);
+  }
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -74,19 +77,20 @@ export async function createPasskey(): Promise<void> {
   remember({ keyId: made.keyIdBase64, address: session.account });
 }
 
-export async function signInWithPasskey(): Promise<void> {
+// One prompt, answering a challenge the server just made.
+export async function answerWithPasskey(): Promise<PasskeyAnswer> {
   const [{ startAuthentication }, { challenge }] = await Promise.all([import('@simplewebauthn/browser'), passkeyChallenge()]);
   const { id, response } = await startAuthentication({
     optionsJSON: { challenge, rpId: window.location.hostname, userVerification: 'required', timeout: 60_000 },
   });
-  const session = await passkeyToken({
-    keyId: id,
-    clientDataJSON: response.clientDataJSON,
-    authenticatorData: response.authenticatorData,
-    signature: response.signature,
-  });
+  return { keyId: id, clientDataJSON: response.clientDataJSON, authenticatorData: response.authenticatorData, signature: response.signature };
+}
+
+export async function signInWithPasskey(): Promise<void> {
+  const answer = await answerWithPasskey();
+  const session = await passkeyToken(answer);
   saveSession(session.account, session);
-  remember({ keyId: id, address: session.account });
+  remember({ keyId: answer.keyId, address: session.account });
 }
 
 // Signs one token transfer out of the wallet. The server checks it and pays the network fee.

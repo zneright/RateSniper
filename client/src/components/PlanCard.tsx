@@ -18,7 +18,7 @@ export function PlanCard({
   months: Snipe[]; // this plan's monthly snipes
   pending: string | null;
   onFund: (id: string) => Promise<void>;
-  onNextMonth: (id: string) => Promise<void>;
+  onNextMonth?: (id: string) => Promise<void>; // demo only
   onCancel: (id: string) => Promise<void>;
 }) {
   const p = plan.plan!;
@@ -84,7 +84,7 @@ export function PlanCard({
                 {t('Deposit')}
               </Button>
             ) : (
-              canStart && (
+              canStart && onNextMonth && (
                 <Button size="sm" loading={pending === plan.id} disabled={busy} onClick={() => onNextMonth(plan.id)} title={t('Demo: skip the wait')}>
                   {t('Run next month now')}
                 </Button>

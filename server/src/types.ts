@@ -27,6 +27,8 @@ export interface PayoutReceipt {
   note?: string;
   // set while the money sits with the relay account on its way to a passkey wallet
   relayTxHash?: string;
+  // set when the pesos couldn't be paid: the deposit goes home from the payout account instead
+  fromPayoutAccount?: boolean;
 }
 
 // The last step of a QR Ph payout: our payout account pays Gaian on Stellar, Gaian pays the pesos.

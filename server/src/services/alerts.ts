@@ -76,7 +76,7 @@ export function alertFor(prev: Snipe, next: Snipe, L: Lang = 'en'): string | nul
   }
 
   if (next.status === 'FAILED' && prev.status !== 'FAILED') {
-    return `<b>${tl(L, 'Snipe failed')}</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(next.error ?? tl(L, 'Payout could not be sent'))}${next.refundKey ? `\n${tl(L, 'Nothing was sent. Your deposit is on its way back to your wallet.')}` : ''}`;
+    return `<b>${tl(L, 'Snipe failed')}</b>\n${next.pair} ≥ ${rate(next, next.targetRate)}, ${usdc(next.amount)}\n${esc(tl(L, next.error ?? 'Payout could not be sent'))}${next.refundKey && !next.local ? `\n${tl(L, 'Nothing was sent. Your deposit is on its way back to your wallet.')}` : ''}`;
   }
 
   if (next.kind === 'plan' && prev.status === 'AWAITING_DEPOSIT' && next.status === 'WATCHING') {

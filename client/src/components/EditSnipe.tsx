@@ -41,6 +41,13 @@ export function EditSnipe({
         ? tx('The rate is already at or below this stop-loss, so it sends on the next check.')
         : null;
 
+  const typed: Snipe['recipient'] =
+    s.recipient.kind === 'stellar'
+      ? { kind: 'stellar', address: address.trim() }
+      : { kind: 'bank', bank: bank.bank.trim(), accountNumber: bank.accountNumber.trim(), accountName: bank.accountName.trim() };
+  // who a QR code pays can't be retyped
+  const newRecipient = s.kind !== 'alert' && !(s.recipient.kind === 'bank' && s.recipient.qr) && Object.entries(typed).some(([k, v]) => (s.recipient as unknown as Record<string, unknown>)[k] !== v);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!(t > 0)) return setError('Enter a target rate');
@@ -57,13 +64,7 @@ export function EditSnipe({
         targetRate: t,
         sendBy: sendBy ? new Date(sendBy).toISOString() : null,
         floorRate: f ?? null,
-        // left out for a QR code: who it pays can't be retyped
-        recipient:
-          s.recipient.kind === 'bank' && s.recipient.qr
-            ? undefined
-            : s.recipient.kind === 'stellar'
-            ? { kind: 'stellar', address: address.trim() }
-            : { kind: 'bank', bank: bank.bank.trim(), accountNumber: bank.accountNumber.trim(), accountName: bank.accountName.trim() },
+        ...(newRecipient && { recipient: typed }),
       });
       onClose();
     } catch (err) {
@@ -117,6 +118,7 @@ export function EditSnipe({
         )}
       </div>
 
+      {newRecipient && <p className="mt-3 text-[13px] text-muted">{tx('Changing who gets paid needs an approval from your wallet.')}</p>}
       {warn && <p className="mt-3 text-[13px] text-warn">{warn}</p>}
       {error && <p className="mt-3 text-[13px] text-negative">{tx(error)}</p>}
       <p className={s.kind === 'alert' ? 'hidden' : 'mt-3 text-[12px] text-faint'}>{tx("The amount can't change because it's already deposited. To send a different amount, cancel and create a new snipe.")}</p>

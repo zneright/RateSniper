@@ -27,6 +27,12 @@ services:
       # pin the treasury here or a new one is made on every deploy
       - key: TREASURY_SECRET
         sync: false
+      # signs logins; 32+ random characters
+      - key: SESSION_SECRET
+        sync: false
+      # encrypts who gets paid; 32+ random characters, keep a copy
+      - key: DATA_KEY
+        sync: false
       - key: SETTLEMENT_ADDRESS
         sync: false
       - key: TELEGRAM_BOT_TOKEN

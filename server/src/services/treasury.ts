@@ -187,6 +187,14 @@ export async function txSucceeded(hash: string): Promise<boolean | null> {
   }
 }
 
+// Whether a payment can no longer land: it failed, or the network is past its deadline and never
+// saw it. The ledger's own clock is read first, so a Horizon that lags behind can't mislead us.
+export async function neverLanded(hash: string, expiresAt: string): Promise<boolean> {
+  const { records } = await horizon.ledgers().order('desc').limit(1).call();
+  const landed = await txSucceeded(hash);
+  return landed === false || (landed === null && Date.parse(records[0].closed_at) > Date.parse(expiresAt));
+}
+
 // Sends a signed payment. An error isn't proof it failed, so callers look the hash up afterwards.
 export const submitTx = (tx: Transaction) => horizon.submitTransaction(tx);
 
@@ -284,4 +292,9 @@ export function sendPayment(p: TreasuryPayment): Promise<TreasuryResult> {
 export async function derivedSeed(label: string): Promise<Buffer> {
   await ensureTreasury();
   return createHash('sha256').update(`${label}:${state!.treasury.secret()}`).digest();
+}
+
+// Login secrets, kept apart from the treasury's own when SESSION_SECRET is set.
+export async function authSeed(label: string): Promise<Buffer> {
+  return config.sessionSecret ? createHash('sha256').update(`${label}:${config.sessionSecret}`).digest() : derivedSeed(label);
 }

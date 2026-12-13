@@ -4,6 +4,12 @@ import path from 'node:path';
 // a login page on someone's own computer has no business with the live server
 const origins = (list: string[]) => (process.env.RENDER ? list.filter((o) => !/^https?:\/\/(localhost|127\.)/.test(o)) : list);
 const env = (key: string, fallback = '') => process.env[key]?.trim() || fallback;
+// a short one could be guessed, which is worse than none
+const secret = (key: string) => {
+  const value = env(key);
+  if (value && value.length < 32) throw new Error(`${key} needs at least 32 random characters`);
+  return value;
+};
 // point DATA_DIR at a mounted disk in production so snipes survive a redeploy
 const dataDir = path.resolve(process.cwd(), env('DATA_DIR', 'data'));
 // a bare file name lives in DATA_DIR, anything with a slash is taken from /server as before
@@ -24,6 +30,14 @@ export const config = {
   publicAppUrl: env('PUBLIC_APP_URL', '') || env('CLIENT_ORIGIN', 'http://localhost:5173').split(',')[0].trim(),
   // Postgres connection string. Empty = JSON files in DATA_DIR
   databaseUrl: env('DATABASE_URL'),
+  // signs logins. Empty = derived from the treasury's secret
+  sessionSecret: secret('SESSION_SECRET'),
+  // encrypts who gets paid before it's stored. Losing it means losing those recipients
+  dataKey: secret('DATA_KEY'),
+  // the "simulate" and "next month now" buttons. Off for anything real
+  demo: env('DEMO_MODE', 'true') !== 'false',
+  revokedFile: dataPath('REVOKED_FILE', 'revoked.json'),
+  dataKeyFile: dataPath('DATA_KEY_FILE', 'datakey.json'),
   passkeysFile: dataPath('PASSKEYS_FILE', 'passkeys.json'),
   snipesFile: dataPath('SNIPES_FILE', 'snipes.json'),
 

@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { StrKey } from '@stellar/stellar-sdk';
-import { gaianConfigured } from '../config.js';
+import { config, gaianConfigured } from '../config.js';
+import { approvedBy, NEEDS_APPROVAL } from '../services/approval.js';
 import { canActFor, NEEDS_SIGN_IN } from '../services/auth.js';
 import { getRate } from '../services/reflector.js';
 import { cancelPlan, PlanError, splitShares, startNextMonth } from '../services/plans.js';
 import { buildDeposit, DepositError, planDeposit, submitDeposit, vaultAddress } from '../services/deposit.js';
 import { checkQr } from '../services/gaian.js';
 import { QrError, readQrPh } from '../services/qrph.js';
-import { isWallet, NotSent } from '../services/passkey.js';
+import { isWallet, NotSent, relayAddress } from '../services/passkey.js';
+import { settlementAddress } from '../services/treasury.js';
 import { executeSnipe, refundSnipe, SnipeStateError } from '../services/executor.js';
 import { claimDeposit, getSnipe, insertSnipe, listSnipes, releaseDeposit, transitionSnipe } from '../store.js';
 import { PAIRS, type Pair, type Recipient, type Snipe } from '../types.js';
@@ -118,7 +120,7 @@ function parseSnipe(body: Body): Omit<Snipe, 'id' | 'createdAt' | 'status' | 'id
 }
 
 // a payout to the vault itself would just disappear into everyone's deposits
-const OWN_VAULT = "That's the address of RateSniper's own vault. Enter the address of the person you're paying.";
+const OWN_VAULT = "That's one of RateSniper's own accounts. Enter the address of the person you're paying.";
 // asks our payout partner whether it can pay this code, before anyone deposits
 async function badQr(r: Recipient): Promise<string | undefined> {
   if (r.kind !== 'bank' || !r.qr) return undefined;
@@ -131,7 +133,20 @@ async function badQr(r: Recipient): Promise<string | undefined> {
     },
   );
 }
-const paysVault = async (r: Recipient) => r.kind === 'stellar' && r.address === (await vaultAddress());
+async function paysVault(r: Recipient) {
+  if (r.kind !== 'stellar') return false;
+  // the vault is the one that matters; not knowing the others is no reason to turn someone away
+  const ours = await Promise.all([vaultAddress(), settlementAddress().catch(() => null), relayAddress().catch(() => null)]);
+  return ours.includes(r.address);
+}
+
+const DEMO_OFF = { error: 'Demo mode is off on this server' };
+const demoOnly: RequestHandler<{ id: string }> = (_req, res, next) => (config.demo ? next() : void res.status(403).json(DEMO_OFF));
+
+const sameRecipient = (a: Recipient, b: Recipient) =>
+  a.kind === 'stellar' || b.kind === 'stellar'
+    ? a.kind === 'stellar' && b.kind === 'stellar' && a.address === b.address
+    : a.bank === b.bank && a.accountNumber === b.accountNumber && a.accountName === b.accountName && a.qr === b.qr;
 
 snipesRouter.get('/', async (req, res, next) => {
   try {
@@ -208,6 +223,8 @@ snipesRouter.patch('/:id', async (req, res, next) => {
     if (await paysVault(parsed.recipient)) return void res.status(400).json({ error: OWN_VAULT });
     const qrProblem = has('recipient') ? await badQr(parsed.recipient) : undefined;
     if (qrProblem) return void res.status(400).json({ error: qrProblem });
+    // last, so an approval isn't used up by an edit that was going to be refused anyway
+    if (!sameRecipient(parsed.recipient, snipe.recipient) && !(await approvedBy(snipe.owner, body.proof))) return void res.status(403).json(NEEDS_APPROVAL);
     const updated = await transitionSnipe(snipe.id, ['AWAITING_DEPOSIT', 'WATCHING'], {
       targetRate: parsed.targetRate,
       recipient: parsed.recipient,
@@ -293,7 +310,7 @@ snipesRouter.post('/:id/deposit', async (req, res, next) => {
 });
 
 // Demo mode for plans: start the next month now instead of waiting a month.
-snipesRouter.post('/:id/next-month', async (req, res, next) => {
+snipesRouter.post('/:id/next-month', demoOnly, async (req, res, next) => {
   try {
     const plan = await getSnipe(req.params.id);
     if (!plan || plan.kind !== 'plan') return void res.status(404).json({ error: 'Plan not found' });
@@ -308,7 +325,7 @@ snipesRouter.post('/:id/next-month', async (req, res, next) => {
 
 // Demo mode: act as if the oracle just printed the target rate, then run the
 // exact same execution path the worker uses.
-snipesRouter.post('/:id/simulate', async (req, res, next) => {
+snipesRouter.post('/:id/simulate', demoOnly, async (req, res, next) => {
   try {
     const snipe = await getSnipe(req.params.id);
     if (!snipe) {

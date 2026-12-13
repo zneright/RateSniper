@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { ensureDb, transaction, usingDb } from './db.js';
+import { ensureDb, readDoc, transaction, updateDoc, usingDb } from './db.js';
+import { fromStored, needsSealing, seal, sealing, toStored, unseal } from './seal.js';
 import type { LocalPayout, Snipe } from './types.js';
 
 const file = config.snipesFile;
@@ -20,7 +21,7 @@ async function load(): Promise<Snipe[]> {
   try {
     const raw = await fs.readFile(file, 'utf8');
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map(fromStored) : [];
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw err;
@@ -30,18 +31,48 @@ async function load(): Promise<Snipe[]> {
 async function save(snipes: Snipe[]): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(snipes, null, 2));
+  await fs.writeFile(tmp, JSON.stringify(snipes.map(toStored), null, 2));
   await fs.rename(tmp, file);
 }
 
 export async function ensureStore(): Promise<void> {
-  if (usingDb) return ensureDb();
+  if (usingDb) await ensureDb();
+  await checkDataKey();
+  if (usingDb) return;
   await serialize(async () => {
     try {
       await fs.access(file);
     } catch {
       await save([]);
     }
+  });
+}
+
+// Starting with a missing or different key would make stored recipients unreadable halfway
+// through a payout, so the server refuses to start instead.
+async function checkDataKey() {
+  const saved = await readDoc<{ check?: string }>('datakey', config.dataKeyFile);
+  if (saved?.check) {
+    try {
+      unseal(saved.check, 'datakey');
+    } catch {
+      throw new Error("DATA_KEY isn't the one this data was stored with. Put the old value back.");
+    }
+  } else if (sealing) {
+    await updateDoc<{ check?: string }, void>('datakey', config.dataKeyFile, {}, (d) => {
+      d.check = seal('ok', 'datakey');
+    });
+  }
+}
+
+// Encrypts what was stored before the key was set.
+export async function sealStored(): Promise<void> {
+  if (!sealing) return;
+  if (!usingDb) return serialize(async () => save(await load()));
+  await transaction(async (c) => {
+    const rows = (await c.query('select data from snipes for update')).rows.map((r) => r.data as Snipe).filter(needsSealing);
+    for (const s of rows) await c.query('update snipes set data = $2 where id = $1', [s.id, JSON.stringify(toStored(s))]);
+    if (rows.length) console.log(`[store] encrypted ${rows.length} recipients`);
   });
 }
 
@@ -65,18 +96,20 @@ function emit(prev: Snipe, next: Snipe) {
 
 export function listSnipes(): Promise<Snipe[]> {
   if (!usingDb) return serialize(load);
-  return transaction(async (c) => (await c.query('select data from snipes order by seq')).rows.map((r) => r.data as Snipe));
+  return transaction(async (c) => (await c.query('select data from snipes order by seq')).rows.map((r) => fromStored(r.data as Snipe)));
 }
 
 export async function getSnipe(id: string): Promise<Snipe | undefined> {
   if (!usingDb) return (await listSnipes()).find((s) => s.id === id);
-  return transaction(async (c) => (await c.query('select data from snipes where id = $1', [id])).rows[0]?.data as Snipe | undefined);
+  return transaction(async (c) => read((await c.query('select data from snipes where id = $1', [id])).rows[0]));
 }
+
+const read = (row: { data: Snipe } | undefined) => (row ? fromStored(row.data) : undefined);
 
 export function insertSnipe(snipe: Snipe): Promise<Snipe> {
   if (usingDb) {
     return transaction(async (c) => {
-      await c.query('insert into snipes (id, data) values ($1, $2)', [snipe.id, JSON.stringify(snipe)]);
+      await c.query('insert into snipes (id, data) values ($1, $2)', [snipe.id, JSON.stringify(toStored(snipe))]);
       return snipe;
     });
   }
@@ -98,10 +131,10 @@ const apply = (prev: Snipe, c: Change): Snipe => ({ ...prev, ...(typeof c === 'f
 async function change(id: string, allowed: (s: Snipe) => boolean, patch: Change): Promise<Snipe | undefined> {
   const done = usingDb
     ? await transaction(async (c) => {
-        const prev = (await c.query('select data from snipes where id = $1 for update', [id])).rows[0]?.data as Snipe | undefined;
+        const prev = read((await c.query('select data from snipes where id = $1 for update', [id])).rows[0]);
         if (!prev || !allowed(prev)) return undefined;
         const next = apply(prev, patch);
-        await c.query('update snipes set data = $2 where id = $1', [id, JSON.stringify(next)]);
+        await c.query('update snipes set data = $2 where id = $1', [id, JSON.stringify(toStored(next))]);
         return { prev, next };
       })
     : await serialize(async () => {
@@ -146,9 +179,9 @@ export function claimForward(id: string, previous: string | undefined, hash: str
 
 // Moves the peso payout along, unless it's finished or another server already sent a different
 // payment. Whoever saves a hash first is the only one who may send.
-export function updateLocal(id: string, previous: string | undefined, local: LocalPayout): Promise<Snipe | undefined> {
+export function updateLocal(id: string, previous: string | undefined, local: LocalPayout, more: Patch = {}): Promise<Snipe | undefined> {
   const open = (s: Snipe) => s.status === 'EXECUTED' && s.local?.txHash === previous && s.local?.status !== 'COMPLETED' && s.local?.status !== 'FAILED';
-  return change(id, open, { local });
+  return change(id, open, { ...more, local });
 }
 
 // Compare-and-set on status. Returns undefined if the snipe isn't in `from`,
@@ -165,11 +198,11 @@ export async function claimPlanMonth(planId: string, expectedCycle: number, chil
   const ready = (p: Snipe | undefined): p is Snipe => p?.status === 'WATCHING' && p.plan?.cycle === expectedCycle;
   const done = usingDb
     ? await transaction(async (c) => {
-        const prev = (await c.query('select data from snipes where id = $1 for update', [planId])).rows[0]?.data as Snipe | undefined;
+        const prev = read((await c.query('select data from snipes where id = $1 for update', [planId])).rows[0]);
         if (!ready(prev)) return undefined;
         const next = { ...prev, ...planPatch };
-        await c.query('insert into snipes (id, data) values ($1, $2)', [child.id, JSON.stringify(child)]);
-        await c.query('update snipes set data = $2 where id = $1', [planId, JSON.stringify(next)]);
+        await c.query('insert into snipes (id, data) values ($1, $2)', [child.id, JSON.stringify(toStored(child))]);
+        await c.query('update snipes set data = $2 where id = $1', [planId, JSON.stringify(toStored(next))]);
         return { prev, next };
       })
     : await serialize(async () => {

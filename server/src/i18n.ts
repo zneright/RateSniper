@@ -23,6 +23,7 @@ const DICT: Record<string, Entry> = {
   'Peso payout completed': ['Pago en pesos completado', 'Tapos na ang peso payout', 'Peso ödemesi tamamlandı'],
   "{amount} to {to}. This is Gaian's test system, so no real pesos moved.": ['{amount} para {to}. Es el sistema de pruebas de Gaian, así que no se movieron pesos reales.', '{amount} papunta sa {to}. Test system ito ng Gaian, kaya walang totoong pisong gumalaw.', "{amount} → {to}. Bu, Gaian'ın test sistemi; gerçek peso gönderilmedi."],
   'Snipe failed': ['El snipe falló', 'Pumalya ang snipe', 'Snipe başarısız'],
+  "Gaian couldn't pay the pesos, so your deposit is coming back.": ['Gaian no pudo pagar los pesos, así que tu depósito vuelve a ti.', 'Hindi nabayaran ng Gaian ang piso, kaya ibinabalik na ang deposito mo.', 'Gaian pesoları ödeyemedi, bu yüzden yatırdığın tutar geri geliyor.'],
   'Payout could not be sent': ['No se pudo enviar el pago', 'Hindi naipadala ang bayad', 'Ödeme gönderilemedi'],
   'Monthly plan is live': ['El plan mensual está activo', 'Live na ang monthly plan', 'Aylık plan aktif'],
   '{n} months of {amount} to {to}.': ['{n} meses de {amount} para {to}.', '{n} buwan ng {amount} papunta sa {to}.', '{to} için {n} ay boyunca {amount}.'],

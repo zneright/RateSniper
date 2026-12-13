@@ -1,15 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import { Networks, StrKey, Transaction, TransactionBuilder } from '@stellar/stellar-sdk';
 import { config, gaianConfigured } from '../config.js';
 import { getSnipe, listSnipes, updateLocal } from '../store.js';
 import type { LocalPayout, Snipe } from '../types.js';
 import { gaian, refusedBy, STELLAR_CHAIN, type GaianReply } from './gaian.js';
 import { explorerTx } from './payout.js';
-import { describe, settlementKey, submitTx, txSucceeded } from './treasury.js';
+import { describe, neverLanded, settlementKey, submitTx, txSucceeded } from './treasury.js';
 
 // how long a payment that can't be placed is retried
 const GIVE_UP_MS = 30 * 60_000;
-// slack for clocks and the last ledger a payment could land in
-const EXPIRY_SLACK_MS = 60_000;
+
+const PESOS_NOT_PAID = "Gaian couldn't pay the pesos, so your deposit is coming back.";
 
 const COMPLETED = 10;
 const ENDED = new Set([20, 21, 22]);
@@ -25,8 +26,9 @@ const open = (s: Snipe) =>
 const busy = new Set<string>();
 
 // Gaian builds each payment on our account's next sequence number, so they go out one at a time.
+// Deposits going home leave from the same account, so they take a turn too.
 let queue: Promise<unknown> = Promise.resolve();
-function inTurn(task: () => Promise<void>): Promise<void> {
+export function inTurn<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(task);
   queue = run.catch(() => undefined);
   return run;
@@ -60,14 +62,46 @@ async function advance(id: string) {
       const landed = await txSucceeded(l.txHash);
       if (landed) return follow(s, l);
       // it can still land until it expires
-      if (landed === null && Date.now() < Date.parse(l.expiresAt!) + EXPIRY_SLACK_MS) return;
-      if (tooOld(l)) return void (await fail(s, l, 'The payment to Gaian did not go through'));
+      if (!(await neverLanded(l.txHash, l.expiresAt!))) return;
+      if (tooOld(l)) return void (await giveBack(s, l, 'The payment to Gaian did not go through'));
     }
     await inTurn(() => pay(s, l?.txHash));
   }
 }
 
 const tooOld = (l: LocalPayout) => Date.now() - Date.parse(l.startedAt) > GIVE_UP_MS;
+
+// Gaian never got paid, so the money is still in our payout account: the snipe failed and the
+// deposit goes home. The worker sends it. Refused if another server paid Gaian meanwhile.
+async function giveBack(s: Snipe, l: LocalPayout, why: string) {
+  if (!(await settlementKey())) return fail(s, l, why);
+  console.warn(`[gaian] ${s.id} pesos not paid, returning the deposit: ${why}`);
+  const p = s.payout!;
+  const now = new Date().toISOString();
+  return updateLocal(
+    s.id,
+    s.local?.txHash,
+    { ...l, status: 'FAILED', error: why, doneAt: now },
+    {
+      status: 'FAILED',
+      failedAt: now,
+      error: PESOS_NOT_PAID,
+      payout: undefined,
+      refundKey: randomUUID(),
+      refund: {
+        provider: 'stellar-testnet',
+        status: 'PENDING',
+        idempotencyKey: p.idempotencyKey,
+        reference: p.reference,
+        asset: p.asset,
+        amount: p.amount,
+        destination: s.owner,
+        relayTxHash: p.txHash,
+        fromPayoutAccount: true,
+      },
+    },
+  );
+}
 
 async function fail(s: Snipe, l: LocalPayout, why: string) {
   console.warn(`[gaian] ${s.id} peso payout failed: ${why}`);
@@ -79,7 +113,7 @@ async function pay(s: Snipe, previous: string | undefined) {
   const l: LocalPayout = { provider: 'gaian', status: 'PAYING', startedAt: s.local?.startedAt ?? new Date().toISOString() };
   const stop = async (r: GaianReply) => {
     if (!refusedBy(r) && !tooOld(l)) throw new Error(r.message);
-    await fail(s, l, refusedBy(r) ? `Gaian refused it: ${r.message}` : "Gaian didn't answer");
+    await giveBack(s, l, refusedBy(r) ? `Gaian refused it: ${r.message}` : "Gaian didn't answer");
   };
   if (!s.local && !(await updateLocal(s.id, undefined, l))) return;
 
@@ -98,13 +132,13 @@ async function pay(s: Snipe, previous: string | undefined) {
   });
   if (!quote.ok) return stop(quote);
   const q = quote.data;
-  if (q.fiatCurrency !== 'PHP' || Number(q.fiatAmount) !== pesos) return void (await fail(s, l, 'Gaian quoted a different amount'));
+  if (q.fiatCurrency !== 'PHP' || Number(q.fiatAmount) !== pesos) return void (await giveBack(s, l, 'Gaian quoted a different amount'));
 
   const order = await gaian('POST', '/api/v2/orders', { quoteId: q.quoteId, sourceAsset: 'XLM' });
   if (!order.ok) return stop(order);
 
   const { tx, problem } = checkPayment(order.data, { payer: key.publicKey(), usdc: q.settlementAmount, maxXlm: Number(s.deposit!.amount) });
-  if (!tx) return void (await fail(s, l, problem));
+  if (!tx) return void (await giveBack(s, l, problem));
   tx.sign(key);
   const hash = Buffer.from(tx.hash()).toString('hex');
 

@@ -116,7 +116,7 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
     }),
     [session.ready, session.state, session.error, session.retry],
   );
-  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate);
+  const snipeState = useSnipes(wallet.address, wallet.signDeposit, gate, wallet.approve);
   const { snipes, create, simulate, cancel, fund, edit, nextMonth, pending } = snipeState;
 
   // a deposit or refund just landed, so don't wait for the next balance poll
@@ -176,6 +176,7 @@ function Dashboard({ view, go, wallet }: { view: AppView; go: (v: View) => void;
             onEdit={edit}
             onNextMonth={nextMonth}
             pending={pending}
+            demoMode={health?.demo !== false}
             payoutProvider={health?.payout.provider}
             onSimulate={simulate}
             onCancel={cancel}

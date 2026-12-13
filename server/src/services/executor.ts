@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { usingDb } from '../db.js';
 import { claimForward, getSnipe, listSnipes, transitionSnipe, updateSnipe } from '../store.js';
 import type { PayoutReceipt, Snipe, TriggerReason } from '../types.js';
-import { FORWARD_TTL_MS, forwardXlm, isPasskeyWallet } from './passkey.js';
-import { followLocal } from './local.js';
+import { FORWARD_TTL_MS, forwardXlm, isPasskeyWallet, returnXlm } from './passkey.js';
+import { followLocal, inTurn } from './local.js';
 import { executePayout, executeRefund, explorerTx, neverSent, outcomeUnknown, PayoutRejectedError, refreshPendingPayout } from './payout.js';
 import { describe, txSucceeded } from './treasury.js';
 
@@ -127,7 +127,7 @@ async function attempt(snipe: Snipe, resumed: boolean): Promise<Snipe> {
     });
     console.log(`[exec] ${snipe.id} paid via ${receipt.provider} ${receipt.txHash ?? receipt.reference}`);
     // the pesos follow on their own, nobody has to wait here for them
-    if (receipt.status === 'SUCCESS') void followLocal(snipe.id);
+    if (receipt.status === 'SUCCESS') void followLocal(snipe.id).then(() => returnIfUnpaid(snipe.id));
     return done!;
   } finally {
     inFlight.delete(snipe.id);
@@ -185,15 +185,24 @@ async function forwardRefund(snipe: Snipe): Promise<Snipe> {
       // it can still land until it expires
       if (landed === null && Date.now() - Date.parse(snipe.forwardAt!) < FORWARD_TTL_MS) return snipe;
     }
+    const claim = async (hash: string) => {
+      if (!(await claimForward(snipe.id, last, hash))) throw new Error('already being passed on');
+    };
     return await done(
-      await forwardXlm(snipe.owner, refund.amount, async (hash) => {
-        if (!(await claimForward(snipe.id, last, hash))) throw new Error('already being passed on');
-      }),
+      refund.fromPayoutAccount
+        ? await inTurn(() => returnXlm(snipe.owner, refund.amount, claim))
+        : await forwardXlm(snipe.owner, refund.amount, claim),
     );
   } catch (err) {
     console.warn(`[refund] ${snipe.id} not passed on yet, will retry: ${describe(err)}`);
     return snipe;
   }
+}
+
+// The pesos were turned down on the spot: send the deposit home now, not on the next check.
+async function returnIfUnpaid(id: string) {
+  const s = await getSnipe(id).catch(() => undefined);
+  if (s?.refund?.fromPayoutAccount && s.refund.status === 'PENDING') await followRefund(s);
 }
 
 // worker: move a pending refund along

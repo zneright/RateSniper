@@ -2,8 +2,8 @@ import { createHash, createHmac, createPublicKey, randomBytes, timingSafeEqual, 
 import { Address, Asset, Horizon, Keypair, nativeToScVal, Networks, Operation, rpc as Rpc, scValToNative, StrKey, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
 import { config } from '../config.js';
 import { readDoc, updateDoc } from '../db.js';
-import { AuthError, issueSession } from './auth.js';
-import { derivedSeed, describe, txSucceeded } from './treasury.js';
+import { AuthError, issueSession, spend } from './auth.js';
+import { authSeed, derivedSeed, describe, settlementKey, txSucceeded } from './treasury.js';
 
 // Passkey wallets are Soroban smart contracts (C… addresses) made with Passkey Kit.
 // They can't pay network fees, so this server submits their transactions from its own
@@ -61,9 +61,9 @@ interface Submitted {
 }
 
 // `beforeSend` gets the hash first, so a crash after sending can still be followed up
-function submit(op: xdr.Operation, beforeSend?: (hash: string) => Promise<void>): Promise<Submitted> {
+function submit(op: xdr.Operation, beforeSend?: (hash: string) => Promise<void>, from: () => Promise<Keypair> = relayKey): Promise<Submitted> {
   const run = queue.then(async () => {
-    const key = await relayKey();
+    const key = await from();
     const tx = new TransactionBuilder(await rpc.getAccount(key.publicKey()), { fee: '10000', networkPassphrase: Networks.TESTNET })
       .addOperation(op)
       .setTimeout(TX_TTL_SEC)
@@ -175,8 +175,7 @@ async function walletFor(keyId: string): Promise<(Wallet & { address: string }) 
 // ---- sign-in ----
 
 // The challenge carries its own expiry and a MAC, so nothing is stored until it's used.
-const used = new Map<string, number>();
-const macKey = () => derivedSeed('passkey-challenge');
+const macKey = () => authSeed('passkey-challenge');
 
 export async function passkeyChallenge() {
   const body = Buffer.alloc(24);
@@ -190,17 +189,15 @@ async function takeChallenge(challenge: string) {
   if (raw.length !== 56) return false;
   const body = raw.subarray(0, 24);
   if (!timingSafeEqual(raw.subarray(24), createHmac('sha256', await macKey()).update(body).digest())) return false;
-  const expires = Number(body.readBigUInt64BE(16));
-  const now = Date.now();
-  for (const [c, t] of used) if (t < now) used.delete(c);
-  if (expires < now || used.has(challenge)) return false;
-  used.set(challenge, expires);
-  return true;
+  return spend(body.toString('hex'), Number(body.readBigUInt64BE(16)));
 }
 
 const P256_SPKI = Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200', 'hex');
 
-export async function passkeySignIn(body: unknown) {
+export const passkeySignIn = async (body: unknown) => issueSession(await provePasskey(body));
+
+// the wallet whose passkey answered a challenge just now
+export async function provePasskey(body: unknown): Promise<string> {
   const b = (body ?? {}) as Record<string, unknown>;
   const text = (k: string) => (typeof b[k] === 'string' && b[k].length <= 4000 ? b[k] : '');
   const keyId = text('keyId');
@@ -226,7 +223,7 @@ export async function passkeySignIn(body: unknown) {
   const key = createPublicKey({ key: Buffer.concat([P256_SPKI, Buffer.from(wallet.publicKey, 'base64url')]), format: 'der', type: 'spki' });
   if (!verify('sha256', Buffer.concat([authData, sha256(clientData)]), key, signature)) throw new AuthError("This passkey's signature didn't check out");
   if (!(await takeChallenge(client.challenge ?? ''))) throw new AuthError('That sign-in request has expired, try again');
-  return issueSession(wallet.address);
+  return wallet.address;
 }
 
 // ---- money ----
@@ -286,4 +283,11 @@ export async function submitPasskeyTransfer(signedXdr: string, from: string, to:
 export const FORWARD_TTL_MS = (TX_TTL_SEC + 30) * 1000;
 export async function forwardXlm(to: string, xlm: string, beforeSend: (hash: string) => Promise<void>) {
   return (await submit(transferOp(await relayAddress(), to, xlm), beforeSend)).hash;
+}
+
+// The same from the payout account, when the pesos couldn't be paid and the deposit goes home.
+export async function returnXlm(to: string, xlm: string, beforeSend: (hash: string) => Promise<void>) {
+  const key = await settlementKey();
+  if (!key) throw new Error('No key for the payout account');
+  return (await submit(transferOp(key.publicKey(), to, xlm), beforeSend, async () => key)).hash;
 }

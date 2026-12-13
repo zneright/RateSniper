@@ -41,6 +41,7 @@ export function Snipes({
   error,
   pending,
   payoutProvider,
+  demoMode,
   onSimulate,
   onCancel,
   onFund,
@@ -55,6 +56,7 @@ export function Snipes({
   error: string | null;
   pending: string | null;
   payoutProvider?: keyof typeof PROVIDER_LABEL;
+  demoMode: boolean;
   onSimulate: (id: string) => Promise<Snipe>;
   onCancel: (id: string) => Promise<void>;
   onFund: (id: string) => Promise<void>;
@@ -108,6 +110,7 @@ export function Snipes({
           </Button>
         }
       />
+      {demoMode && (
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -155,6 +158,7 @@ export function Snipes({
           </div>
         )}
       </div>
+      )}
 
       {plans.length > 0 && (
         <Card>
@@ -167,7 +171,7 @@ export function Snipes({
                 months={snipes.filter((s) => s.planId === p.id)}
                 pending={pending}
                 onFund={onFund}
-                onNextMonth={onNextMonth}
+                onNextMonth={demoMode ? onNextMonth : undefined}
                 onCancel={onCancel}
               />
             ))}
@@ -285,9 +289,11 @@ export function Snipes({
                               {t('Deposit')}
                             </Button>
                           ) : (
+                            demoMode && (
                             <Button size="sm" loading={pending === s.id} disabled={pending !== null} onClick={() => simulate(s.id)}>
                               {t('Simulate')}
                             </Button>
+                            )
                           )}
                           <Button
                             size="sm"

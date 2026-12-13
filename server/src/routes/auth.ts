@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { AuthError, buildChallenge, verifyChallenge } from '../services/auth.js';
+import { AuthError, buildChallenge, endSession, verifyChallenge } from '../services/auth.js';
 
 export const authRouter = Router();
 
@@ -8,6 +8,16 @@ authRouter.post('/challenge', async (req, res, next) => {
     res.json(await buildChallenge(String(req.body?.account ?? '')));
   } catch (err) {
     if (err instanceof AuthError) return void res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+
+// logging out ends the session here too, not only in the browser
+authRouter.post('/logout', async (req, res, next) => {
+  try {
+    await endSession(req);
+    res.json({ ok: true });
+  } catch (err) {
     next(err);
   }
 });

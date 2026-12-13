@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { vaultAddress } from '../services/deposit.js';
 import { payoutInfo } from '../services/payout.js';
+import { config } from '../config.js';
 import { storageKind } from '../db.js';
 import { listSnipes } from '../store.js';
 import { workerState } from '../worker.js';
@@ -15,6 +16,7 @@ healthRouter.get('/', async (_req, res, next) => {
     res.json({
       ok: true,
       network: 'testnet',
+      demo: config.demo,
       storage: storageKind,
       startedAt: startedAt.toISOString(),
       uptimeSec: Math.round(process.uptime()),
