@@ -1,6 +1,6 @@
 import { TelegramAlerts } from './components/TelegramAlerts';
 import { AccountCard } from './components/AccountCard';
-import { LogoLoader } from './components/Logo';
+import { Loading } from './components/Loading';
 import { SignInDialog } from './components/SignInDialog';
 import { Welcome } from './components/Welcome';
 import { Shell } from './components/Shell';
@@ -27,7 +27,7 @@ export default function App() {
   useLang(); // re-render everything when the language changes
   if (view === 'receipt') {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+      <Suspense fallback={<Loading />}>
         <Receipt id={receiptId() ?? ''} onOpenApp={() => go('home')} />
       </Suspense>
     );
@@ -36,12 +36,6 @@ export default function App() {
 }
 
 type AppView = Exclude<View, 'home' | 'receipt'>;
-
-const Loading = () => (
-  <div className="grid min-h-screen place-items-center bg-bg">
-    <LogoLoader />
-  </div>
-);
 
 // The landing page, with the login window floating over it. The dashboard is only ever
 // rendered for someone who is logged in, whatever address they typed.

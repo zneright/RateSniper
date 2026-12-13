@@ -69,27 +69,10 @@ export function Shell({
           ))}
         </nav>
 
-        <div className="mt-8 flex min-h-0 flex-col px-6">
-          <p className="text-[12px] font-medium text-faint">{t('Markets')}</p>
-          <ul className="-mr-3 mt-2 min-h-0 space-y-1 overflow-y-auto pr-3 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin]">
-            {PAIRS.map((p) => {
-              const r = rates[p.id];
-              return (
-                <li key={p.id} className="flex items-baseline justify-between py-1.5 text-[13px]">
-                  <span className="text-muted">{p.id}</span>
-                  <span className={cx('num font-medium', r && r.source !== 'reflector' ? 'text-faint' : 'text-fg')}>
-                    {formatRate(p.id, r?.value)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <FeedLine feed={feed} oracleTime={oracleTime} />
-        </div>
-
         <div className="mt-auto border-t border-line p-4">
           <LanguageSwitcher className="-ml-2 mb-3" />
           <WalletBlock wallet={wallet} />
+          <FeedLine feed={feed} oracleTime={oracleTime} />
           <ServerLine status={apiStatus} />
         </div>
       </aside>

@@ -6,6 +6,7 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { CAVOS_APP_ID } from './hooks/useWallet';
+import { hideIntro, showIntro } from './lib/intro';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -42,14 +43,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// The logo intro lives in index.html so it shows before any script loads. Let it
-// finish its run, then fade it out once the app underneath has mounted.
-const intro = document.getElementById('intro');
-if (intro) {
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const wait = still ? 150 : Math.max(0, 2400 - performance.now());
-  window.setTimeout(() => {
-    intro.classList.add('intro-out');
-    window.setTimeout(() => intro.remove(), 600);
-  }, wait);
-}
+// let the intro finish its run, even if the app is ready sooner
+const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+showIntro();
+window.setTimeout(hideIntro, still ? 150 : Math.max(0, 2400 - performance.now()));

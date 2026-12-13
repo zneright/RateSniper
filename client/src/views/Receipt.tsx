@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CopyButton } from '../components/CopyButton';
 import { Icon } from '../components/Icon';
-import { Logo, LogoLoader } from '../components/Logo';
+import { Loading } from '../components/Loading';
+import { Logo } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Button } from '../components/ui';
 import { getReceipt, type PublicReceipt } from '../lib/api';
@@ -41,6 +42,8 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
 
   const url = window.location.href;
 
+  if (!r && !error) return <Loading label={t('Loading receipt')} />;
+
   return (
     <div className="min-h-screen bg-bg text-fg">
       <header className="mx-auto flex max-w-xl items-center justify-between px-5 py-5">
@@ -59,12 +62,8 @@ export default function Receipt({ id, onOpenApp }: { id: string; onOpenApp: () =
               {t('Open RateSniper')}
             </Button>
           </div>
-        ) : !r ? (
-          <div className="grid place-items-center py-24">
-            <LogoLoader label={t('Loading receipt')} />
-          </div>
         ) : (
-          <ReceiptCard r={r} url={url} onOpenApp={onOpenApp} />
+          r && <ReceiptCard r={r} url={url} onOpenApp={onOpenApp} />
         )}
       </main>
     </div>
