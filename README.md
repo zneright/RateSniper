@@ -143,7 +143,7 @@ What it doesn't do:
 - **It can't check the rate.** Reflector's testnet feed doesn't have most of these currencies, so the contract trusts our server to release at the right time. A stolen server key could release early, but only into the Fystack wallet.
 - **After the release we hold the money** for the few seconds until Fystack pays.
 - **Fystack doesn't count money that a contract sends it**, though the wallet has it on Stellar. So the server compares Fystack's own balance with what it owes, and new deposits go straight to the Fystack wallet when that runs low.
-- **It has not been audited.** Its own tests cover theft, double payouts, forged amounts and thousands of random calls, and each flow above was run on testnet.
+- **It has not been audited.** Its own tests cover theft, double payouts, forged amounts and thousands of random calls, and each flow above was run on testnet. I also ran the Scout scanner: it marked two sums in `use_part` as critical and one `unwrap` as medium. I checked them by hand and they're safe: the amount is compared with what's left first, overflow stops the call, and the settings are always written when the contract is made.
 
 ### Things I spent time on
 
