@@ -82,7 +82,7 @@ export default function Landing({ loggedIn, onLogin, onSnipe }: { loggedIn: bool
 
   useReveal();
   useEffect(() => {
-    document.title = t('RateSniper: send money when the rate is right');
+    document.title = t('RateSniper: send money home when the rate is right');
   });
 
   return (

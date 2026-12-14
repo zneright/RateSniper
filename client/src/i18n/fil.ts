@@ -1,5 +1,5 @@
 const dict: Record<string, string> = {
-  "RateSniper: send money when the rate is right": "RateSniper: magpadala kapag tama na ang palitan",
+  "RateSniper: send money home when the rate is right": "RateSniper: magpadala sa pamilya kapag tama na ang palitan",
   "How it works": "Paano ito gumagana",
   "Safety": "Kaligtasan",
   "live from Reflector": "live mula sa Reflector",

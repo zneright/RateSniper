@@ -1,5 +1,7 @@
 # RateSniper
 
+**Send money home when the rate is right.**
+
 Set the exchange rate you want. RateSniper watches it around the clock and sends the money the moment the market gets there.
 
 Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chile, Stellar Türkiye and Rise In.
@@ -192,7 +194,7 @@ What it doesn't do:
 
 ## Running it locally
 
-You need Node 20 or newer.
+You need Node 22.12 or newer.
 
 ```bash
 git clone https://github.com/zneright/RateSniper.git
@@ -259,7 +261,7 @@ With the Fystack keys set and `PAYOUT_PROVIDER=auto`, Fystack is used first. If 
 `render.yaml` at the repo root sets this up as a Blueprint: **New → Blueprint**, then pick the repo. Or create a web service by hand:
 
 - Root directory `server`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`.
-- `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://ratesniper.vercel.app`. Comma-separate it if you also want localhost.
+- `CLIENT_ORIGIN` = your Vercel URL, e.g. `https://rate-sniper.vercel.app`. Comma-separate it if you also want localhost.
 - `TREASURY_SECRET` = the `secret` from your local `server/data/treasury.json`. Free instances have no disk; without this, a new treasury is generated on every deploy.
 - `DATABASE_URL` = the **internal** URL of a Render Postgres database in the same region. The Blueprint creates one for you.
 - `SESSION_SECRET` signs logins and `DATA_KEY` encrypts recipients and profiles. Use two different random values of 32 characters or more, for example from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep a copy of `DATA_KEY`: without it the stored recipients can't be read. Both are optional.
