@@ -6,7 +6,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p test",
+    "test": "tsx --test test/*.test.ts",
     "fystack:info": "tsx scripts/fystack-info.ts",
     "gaian:info": "tsx scripts/gaian-info.ts"
   },

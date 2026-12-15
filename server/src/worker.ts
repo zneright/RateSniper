@@ -22,7 +22,7 @@ export const workerState = {
 };
 
 // Target first: if the rate is good and the deadline also passed, it's still a hit.
-function triggerFor(snipe: Snipe, rate: number): TriggerReason | null {
+export function triggerFor(snipe: Snipe, rate: number): TriggerReason | null {
   if (rate >= snipe.targetRate) return 'target';
   if (snipe.floorRate !== undefined && rate <= snipe.floorRate) return 'stop-loss';
   if (snipe.sendBy && Date.now() >= Date.parse(snipe.sendBy)) return 'deadline';

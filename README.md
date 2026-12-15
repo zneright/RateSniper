@@ -1,5 +1,7 @@
 # RateSniper
 
+[![CI](https://github.com/zneright/RateSniper/actions/workflows/ci.yml/badge.svg)](https://github.com/zneright/RateSniper/actions/workflows/ci.yml)
+
 **Send money home when the rate is right.**
 
 Set the exchange rate you want. RateSniper watches it around the clock and sends the money the moment the market gets there.
@@ -25,6 +27,19 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 | **Reflector** (ecosystem tool) | The SEP-40 price oracle. The worker reads it every minute to decide when a snipe fires, and the charts use its price history. |
 | **Cavos** (ecosystem tool) | Sign-in with Google or email that gives each user a Stellar wallet, with no seed phrase. It signs every deposit. |
 | **Passkey Kit** (ecosystem tool) | The second way to sign in. Your face, fingerprint or screen lock controls a smart contract wallet on Stellar, with no email and no seed phrase. |
+
+### See it on the network
+
+Real runs from the live demo, on Stellar testnet:
+
+| Step | Transaction |
+|---|---|
+| The escrow contract releases a deposit to the payout wallet | [`15a0dabd…`](https://stellar.expert/explorer/testnet/tx/15a0dabd11e319684240e91c94add7d4a1c47a24a76f5f46ceb3296c7b43922c) |
+| Fystack sends that payout to the family's wallet | [`414fc60b…`](https://stellar.expert/explorer/testnet/tx/414fc60b6879c25f9b303277147b8451a91265caf79078ca01a854a7aed30e3f) |
+| QR payout: Fystack pays our payout account | [`8a3c4d94…`](https://stellar.expert/explorer/testnet/tx/8a3c4d9413742c0afe2c9017c07898fa3e751d42d4bbbcf2661630a86e5fe771) |
+| The payout account pays the Gaian order in testnet USDC | [`d8ebf024…`](https://stellar.expert/explorer/testnet/tx/d8ebf024f15b51923da68f7c14e90b7003dbf9cbfbb59f1478bc238cc07e0ef7) |
+
+Escrow contract: [`CB56ATJW…7XA4`](https://stellar.expert/explorer/testnet/contract/CB56ATJW533U64HB7UPKDRFI2MBOTTBFEBUPCJIWFYC4Y2WVZU4H7XA4) · Fystack payout wallet: [`GCJU77Q6…TPVM`](https://stellar.expert/explorer/testnet/account/GCJU77Q6QT2NS7LZKULDAK4JQCEJYKW3FBL7XTOWIA2HE6ZGCLIZTPVM)
 
 ### Try it in a minute
 
@@ -245,6 +260,15 @@ npm run dev          # http://localhost:5173
 
 The server works with an empty `.env`. With no Fystack keys it pays out from a testnet treasury that it creates and funds through Friendbot on first start, so you can try the whole flow right away.
 
+### Tests
+
+```bash
+cd server && npm test                 # rate triggers, safety nets, QR codes, the Gaian payment check, refunds, encryption, alerts
+cd contracts/escrow && cargo test     # the escrow contract
+```
+
+GitHub runs these on every push, along with the type checks and both builds.
+
 ### Cavos
 
 1. Create an app at [cavos.xyz](https://cavos.xyz) and put its ID in `client/.env` as `VITE_CAVOS_APP_ID`.
@@ -339,6 +363,7 @@ server/   API, worker, Reflector reader, payout adapters
   src/services/confirm.ts     the passkey that confirms every snipe
   src/services/profile.ts     sender's name, country and phone
   src/worker.ts               the once-a-minute loop
+  test/                       server tests (npm test)
 render.yaml                   Render blueprint for the server
 ```
 
