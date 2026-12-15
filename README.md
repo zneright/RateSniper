@@ -41,6 +41,8 @@ Real runs from the live demo, on Stellar testnet:
 
 Escrow contract: [`CB56ATJW…7XA4`](https://stellar.expert/explorer/testnet/contract/CB56ATJW533U64HB7UPKDRFI2MBOTTBFEBUPCJIWFYC4Y2WVZU4H7XA4) · Fystack payout wallet: [`GCJU77Q6…TPVM`](https://stellar.expert/explorer/testnet/account/GCJU77Q6QT2NS7LZKULDAK4JQCEJYKW3FBL7XTOWIA2HE6ZGCLIZTPVM)
 
+Every flow, including taking a deposit back and a refund, is in [docs/proof.md](docs/proof.md). What the app protects against and what it trusts is in [SECURITY.md](SECURITY.md).
+
 ### Try it in a minute
 
 1. Open https://rate-sniper.vercel.app, press **Log in** and pick Google, email or a passkey. You get a Stellar testnet wallet. Fill in a name and country, and press **Skip for now** at the ID check.
@@ -365,6 +367,8 @@ server/   API, worker, Reflector reader, payout adapters
   src/worker.ts               the once-a-minute loop
   test/                       server tests (npm test)
 render.yaml                   Render blueprint for the server
+docs/proof.md                 real testnet transactions for every flow
+SECURITY.md                   what's protected, what's trusted, how to report a problem
 ```
 
 Everything here runs on Stellar testnet and sandboxes. No real money moves.
