@@ -34,6 +34,37 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 
 The server runs on Render's free plan and can take up to a minute to wake up on the first visit.
 
+## Step by step
+
+Screenshots from the live app on a phone.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screens/01-see-the-difference.jpg" alt="See the difference" width="240"><br><b>1. See the difference</b><br>Pick where your family is and type an amount. It shows what they get now and what they would get at a better rate.</td>
+    <td width="33%" valign="top"><img src="docs/screens/02-log-in.jpg" alt="Log in" width="240"><br><b>2. Log in</b><br>Continue with Google or email, or create a passkey wallet with your fingerprint or face. No seed phrase.</td>
+    <td width="33%" valign="top"><img src="docs/screens/03-profile.jpg" alt="Set up your profile" width="240"><br><b>3. Set up your profile</b><br>Your first name (it goes on receipts) and where you live. You can skip the ID check for now.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screens/04-fund.jpg" alt="Get test money" width="240"><br><b>4. Get test money</b><br>Press <b>Fund</b> for 10,000 free test XLM.</td>
+    <td width="33%" valign="top"><img src="docs/screens/05-amount-and-rate.jpg" alt="Pick your rate" width="240"><br><b>5. Pick your rate</b><br>Choose the country, the amount, and the rate you want. The +0.5%, +1% and +2% buttons help.</td>
+    <td width="33%" valign="top"><img src="docs/screens/06-safety-nets.jpg" alt="Add safety nets (optional)" width="240"><br><b>6. Add safety nets (optional)</b><br><b>Send by</b> a date, so it goes at the market rate if your target never comes. <b>Stop-loss</b> sends right away if the rate drops too far.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screens/07-recipient-and-deposit.jpg" alt="Who gets it" width="240"><br><b>7. Who gets it</b><br>Paste or upload your family's payment QR code, or press <b>Use a sample</b>. Check the summary, press <b>Create and deposit</b> and confirm with your passkey.</td>
+    <td width="33%" valign="top"><img src="docs/screens/08-watching.jpg" alt="It watches for you" width="240"><br><b>8. It watches for you</b><br>The smart contract holds your deposit. RateSniper checks the rate every minute, day and night.</td>
+    <td width="33%" valign="top"><img src="docs/screens/09-simulate.jpg" alt="Don't want to wait?" width="240"><br><b>9. Don't want to wait?</b><br>On <b>Snipes</b>, press <b>Simulate rate hit</b>. It runs the real payout as if the rate just got there.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screens/10-family-paid.jpg" alt="Your family is paid" width="240"><br><b>10. Your family is paid</b><br>Fystack sends the payout on Stellar, and Gaian's sandbox pays the QR code in pesos. Open the transaction on stellar.expert.</td>
+    <td width="33%" valign="top"><img src="docs/screens/11-receipt.jpg" alt="Share the receipt" width="240"><br><b>11. Share the receipt</b><br>Every payout has a receipt page with the rate, what waiting saved, and the Stellar transaction.</td>
+    <td width="33%" valign="top"><img src="docs/screens/12-take-it-back.jpg" alt="Changed your mind?" width="240"><br><b>12. Changed your mind?</b><br>Press <b>Take it back myself</b> on a waiting snipe. The contract sends the deposit back to your wallet, even if our server is down.</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/screens/13-telegram.jpg" alt="Get Telegram alerts" width="240"><br><b>13. Get Telegram alerts</b><br>On <b>Home</b>, press <b>Connect Telegram</b> and then <b>Start</b> in the bot. You get a message when money moves.</td>
+    <td width="33%" valign="top"><img src="docs/screens/14-just-alert-me.jpg" alt="Just want a heads-up?" width="240"><br><b>14. Just want a heads-up?</b><br>Pick <b>Just alert me</b> on New snipe. No deposit: you only get a message when the rate gets there.</td>
+  </tr>
+</table>
+
 ---
 
 ## The problem
