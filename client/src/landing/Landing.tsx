@@ -636,9 +636,20 @@ function Footer() {
         <span className="flex items-center gap-2.5">
           <LogoMark className="h-4 w-auto" /> RateSniper · {t('Built on Stellar testnet')}
         </span>
-        <a href={REPO} target="_blank" rel="noreferrer" className="hover:text-fg">
-          {t('Source on GitHub')}
-        </a>
+        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <a href="#/faq" className="hover:text-fg">
+            {t('FAQ')}
+          </a>
+          <a href="#/privacy" className="hover:text-fg">
+            {t('Privacy')}
+          </a>
+          <a href="#/terms" className="hover:text-fg">
+            {t('Terms')}
+          </a>
+          <a href={REPO} target="_blank" rel="noreferrer" className="hover:text-fg">
+            {t('Source on GitHub')}
+          </a>
+        </nav>
       </Container>
     </footer>
   );

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { InfoPage } from '../views/Info';
 
-export type View = 'home' | 'vault' | 'new' | 'snipes' | 'profile' | 'receipt';
+export type View = 'home' | 'vault' | 'new' | 'snipes' | 'profile' | 'receipt' | InfoPage;
+
+const INFO: InfoPage[] = ['faq', 'privacy', 'terms'];
+export const isInfo = (v: View): v is InfoPage => (INFO as View[]).includes(v);
 
 const VIEWS: View[] = ['home', 'vault', 'new', 'snipes', 'profile'];
 
@@ -21,7 +25,7 @@ export function receiptId(): string | null {
 function read(): View {
   if (receiptId()) return 'receipt';
   const v = window.location.hash.replace(/^#\/?/, '') as View;
-  if (VIEWS.includes(v)) return v;
+  if (VIEWS.includes(v) || isInfo(v)) return v;
   const [started, to] = (sessionStorage.getItem(AFTER_LOGIN) ?? '').split(' ');
   sessionStorage.removeItem(AFTER_LOGIN);
   if (!started || Date.now() - Number(started) >= AFTER_LOGIN_TTL) return 'home';

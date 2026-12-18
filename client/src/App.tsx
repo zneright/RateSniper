@@ -5,7 +5,7 @@ import { SignInDialog } from './components/SignInDialog';
 import { Welcome } from './components/Welcome';
 import { Shell } from './components/Shell';
 import { useBalances } from './hooks/useBalances';
-import { receiptId, useHashView, type View } from './hooks/useHashView';
+import { isInfo, receiptId, useHashView, type View } from './hooks/useHashView';
 import { useHealth } from './hooks/useHealth';
 import { useProfile } from './hooks/useProfile';
 import { useRates } from './hooks/useRates';
@@ -21,6 +21,7 @@ import { Vault } from './views/Vault';
 
 const Landing = lazy(() => import('./landing/Landing'));
 const Receipt = lazy(() => import('./views/Receipt'));
+const Info = lazy(() => import('./views/Info'));
 
 export default function App() {
   const [view, go] = useHashView();
@@ -32,10 +33,17 @@ export default function App() {
       </Suspense>
     );
   }
+  if (isInfo(view)) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <Info page={view} onOpenApp={() => go('home')} />
+      </Suspense>
+    );
+  }
   return <Site view={view} go={go} />;
 }
 
-type AppView = Exclude<View, 'home' | 'receipt'>;
+type AppView = Exclude<View, 'home' | 'receipt' | 'faq' | 'privacy' | 'terms'>;
 
 // The landing page, with the login window floating over it. The dashboard is only ever
 // rendered for someone who is logged in, whatever address they typed.

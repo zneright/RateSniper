@@ -13,6 +13,7 @@ Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chil
 | **Live demo** | https://rate-sniper.vercel.app |
 | **API health** | https://ratesniper-api.onrender.com/api/health |
 | **Video walkthrough** | https://www.youtube.com/watch?v=Gp19pKHkDO8 |
+| **FAQ, privacy, terms** | [FAQ](https://rate-sniper.vercel.app/#/faq) · [Privacy](https://rate-sniper.vercel.app/#/privacy) · [Terms](https://rate-sniper.vercel.app/#/terms) |
 | **Tracks** | Payments & Remittances · Stellar Payments with Fystack & Gaian (uses both) |
 | **License** | MIT |
 
