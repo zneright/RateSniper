@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { Logo } from '../components/Logo';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -9,20 +9,64 @@ export type InfoPage = 'faq' | 'privacy' | 'terms';
 const REPO = 'https://github.com/zneright/RateSniper';
 const UPDATED = 'December 18, 2026';
 
-const FAQ: [string, string][] = [
-  ['What is RateSniper?', 'You pick the exchange rate you want and deposit once. RateSniper checks the rate every minute and sends the money to your family when it gets there.'],
-  ['Is this real money?', "No. RateSniper runs on Stellar testnet and Gaian's sandbox. Test XLM has no value, and no real bank account or wallet is paid."],
-  ['Where does the rate come from?', 'From Reflector, a price oracle on Stellar. A snipe only fires on a fresh price, never on an old or saved one.'],
-  ['What if my rate never comes?', 'Set a last day or a lowest rate when you make the snipe. On the last day, or if the rate falls to your lowest rate, it sends at the market rate. You can also take your deposit back.'],
-  ['Can I get my deposit back?', 'Yes, any time before it is sent. Cancel it in the app, or take it back with your own wallet. The escrow contract lets your wallet do that without our server.'],
-  ['Who holds my money while it waits?', 'Our escrow contract on Stellar. It can only send the money back to you, or to the one payout wallet that was fixed when the contract was made. Nobody can change that.'],
-  ['Where can my family be paid?', 'By payment QR code in the Philippines, Brazil, Argentina, Peru and Colombia, through Gaian. Or to any Stellar wallet.'],
-  ['Do I need a seed phrase?', 'No. You sign in with Google, email or a passkey, and you get a Stellar wallet.'],
-  ['Why do I need a passkey?', 'It confirms every deposit and any change to who gets paid, so someone with your login alone cannot send your money.'],
-  ['Why is there an ID check?', "Gaian needs it before it pays a QR code. You do it on Gaian's own page, and your documents never reach RateSniper. In the demo you can skip it."],
-  ['What does "Simulate rate hit" do?', 'It is there so you can try the app without waiting. It sends the snipe now, as if your rate had arrived.'],
-  ['How do Telegram alerts work?', 'Press Connect Telegram on the Home screen. You get a message when a snipe goes live, is sent, fails or is refunded. You can turn it off any time.'],
-  ['Has it been audited?', 'No. The contract has its own tests and every flow was run on testnet, but nobody has audited it. Do not use this code with real money.'],
+type Group = { title: string; items: [string, string][] };
+
+const FAQ: Group[] = [
+  {
+    title: 'Getting started',
+    items: [
+      ['What is RateSniper?', 'RateSniper sends money to your family when the exchange rate is good. You pick the rate you want, and it watches the market for you, day and night.'],
+      ['How does it work?', "Pick the rate you want, add your family's payment QR code and deposit once. RateSniper checks the rate every minute and sends the money the moment your rate arrives."],
+      ['What does my family need?', 'Only the payment QR code they already use to receive money, like GCash, Maya, Pix, Mercado Pago, Yape or Nequi. They don\'t need to install anything or sign up.'],
+      ['Do I need a crypto wallet or a seed phrase?', 'No. Sign in with Google, email or a passkey, and a wallet is made for you. There are no secret words to write down.'],
+      ['Can I use it with real money yet?', 'Not yet. RateSniper runs on the Stellar test network with test money, and family payouts run in Gaian\'s test mode, so no one is paid for real today.'],
+    ],
+  },
+  {
+    title: 'Sending money',
+    items: [
+      ['Which countries can I send to?', 'Your family can be paid in their own currency by QR code in the Philippines, Brazil, Argentina, Peru and Colombia. You can also send to any Stellar wallet. For Turkey, Mexico, India, Nigeria and Kenya, you can set a rate alert.'],
+      ['Which QR codes work?', 'The QR code your family uses to receive any amount. One-time codes and codes with a fixed amount, like a bill, don\'t work, because the payment waits for your rate.'],
+      ['How much can I send?', 'From 0.01 up to 10,000 US dollars per transfer.'],
+      ['How fast does my family get the money?', 'RateSniper checks the rate every minute. Once your rate arrives, the payment itself takes only seconds.'],
+      ['Can I send money every month?', 'Yes, with a monthly plan of 2 to 12 months. Each month waits up to the number of days you choose for your rate, then sends at the market rate, so the money always arrives.'],
+      ['What if a payment fails?', 'Your deposit comes back to your wallet by itself. You don\'t need to ask.'],
+    ],
+  },
+  {
+    title: 'Rates',
+    items: [
+      ['Where does the rate come from?', 'From Reflector, a price feed on the Stellar network. RateSniper only sends on a fresh price, never on an old one.'],
+      ['What if my rate never comes?', 'Set a last day, up to 90 days ahead, or a lowest rate you can accept. If either is reached, the money is sent at the market rate. You can also cancel and get your deposit back.'],
+      ['Can I change my rate later?', 'Yes, while it\'s waiting. You can change the rate, the last day and the lowest rate. Changing who gets paid needs your passkey.'],
+      ['Can I just get told when the rate is good?', 'Yes. Choose "Just alert me" and you get a Telegram message when your rate arrives. Nothing is sent, so you decide what to do.'],
+    ],
+  },
+  {
+    title: 'Your money and safety',
+    items: [
+      ['Who holds my money while it waits?', 'A smart contract on Stellar, not a person. It can only send the money back to you, or on to your family through our payout wallet. Nobody can change that.'],
+      ['Can I cancel and get my money back?', 'Yes, any time before it\'s sent. Cancel in the app, or take it back with your own wallet. The contract lets your wallet do that without our server.'],
+      ['Why do I need a passkey?', 'Your passkey is your fingerprint, face or screen lock. It confirms every deposit and any change to who gets paid, so someone who gets your login still can\'t send your money.'],
+      ['Why is there an ID check?', 'Our payout partner, Gaian, needs it before paying a QR code. You do it on Gaian\'s own page, and your documents never reach RateSniper.'],
+      ['Has the smart contract been audited?', 'Not yet. It has its own tests and every step has been tried on the test network, but it hasn\'t had an outside audit.'],
+    ],
+  },
+  {
+    title: 'Fees',
+    items: [
+      ['How much does it cost?', 'Nothing while RateSniper runs on the test network. Each Stellar transaction has a tiny network fee, paid in test money.'],
+      ['Does my family get the full amount?', 'Yes. Your family gets the amount shown at the rate that was reached.'],
+    ],
+  },
+  {
+    title: 'Alerts and receipts',
+    items: [
+      ['How do Telegram alerts work?', 'Press Connect Telegram on the Home screen. You get a message when your transfer starts waiting, is sent, fails or is refunded. You can turn it off any time.'],
+      ['Can I share a receipt?', 'Yes. Every sent transfer has a receipt link you can share. It shows the amount and rate, your first name and only the last digits of the account.'],
+      ['Which languages does RateSniper speak?', 'English, Spanish, Filipino and Turkish. Change it from the globe button at the top.'],
+    ],
+  },
 ];
 
 export default function Info({ page, onOpenApp }: { page: InfoPage; onOpenApp: () => void }) {
@@ -73,7 +117,7 @@ export default function Info({ page, onOpenApp }: { page: InfoPage; onOpenApp: (
         </div>
 
         <p className="mt-12 border-t border-line pt-6 text-[13px] text-faint">
-          {t('Questions?')}{' '}
+          {page === 'faq' ? t('Still have a question?') : t('Questions?')}{' '}
           <a href={`${REPO}/issues`} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
             {t('Ask on GitHub')}
           </a>
@@ -86,18 +130,52 @@ export default function Info({ page, onOpenApp }: { page: InfoPage; onOpenApp: (
 }
 
 function Faq() {
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const groups = FAQ.map((g) => ({
+    title: g.title,
+    items: g.items.filter(([q, a]) => {
+      const text = `${t(q)} ${t(a)}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    }),
+  })).filter((g) => g.items.length);
+
   return (
-    <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
-      {FAQ.map(([q, a]) => (
-        <details key={q} className="group px-5 py-4">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
-            {t(q)}
-            <span aria-hidden className="text-faint transition-transform group-open:rotate-45">+</span>
-          </summary>
-          <p className="mt-2 text-[14px] leading-relaxed text-muted">{t(a)}</p>
-        </details>
+    <>
+      <label className="relative mb-8 block">
+        <span className="sr-only">{t('Search questions')}</span>
+        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-faint" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="m20 20-4.2-4.2" />
+        </svg>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('Search questions')}
+          className="h-12 w-full rounded-full border border-line bg-surface pr-4 pl-11 text-[15px] outline-none placeholder:text-faint focus:border-accent focus-visible:ring-3 focus-visible:ring-accent/20"
+        />
+      </label>
+
+      {groups.length === 0 && <p className="rounded-2xl border border-line bg-surface px-5 py-10 text-center text-[14px] text-muted">{t('No questions match that. Try another word.')}</p>}
+
+      {groups.map((g) => (
+        <section key={g.title} className="mb-8">
+          <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-faint uppercase">{t(g.title)}</h2>
+          <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            {g.items.map(([q, a]) => (
+              <details key={q} open={words.length > 0} className="group px-5 py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
+                  {t(q)}
+                  <span aria-hidden className="text-faint transition-transform group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-2 text-[14px] leading-relaxed text-muted">{t(a)}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       ))}
-    </div>
+    </>
   );
 }
 
