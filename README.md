@@ -8,14 +8,16 @@ Set the exchange rate you want. RateSniper watches it around the clock and sends
 
 Built on Stellar testnet for the **Build Your Bridge** hackathon by Stellar Chile, Stellar Türkiye and Rise In.
 
+<p align="center"><img src="docs/screens/demo.gif" alt="Pick a rate, add the family's QR code, RateSniper watches, the family is paid, share the receipt" width="280"></p>
+
 ### At a glance
 
 - **Both sponsors in every QR payout.** Our escrow contract releases the deposit, **Fystack** sends it from its MPC wallet, and **Gaian** pays the family's QR code in their own currency. [See one full run](docs/proof.md#1-pay-a-family-by-qr-code-fystack--gaian).
 - **Fast once the rate hits.** In that run, our payment to the Gaian order landed on Stellar 10 seconds after the snipe fired, and 20 seconds after the deposit.
 - **No one has to watch the chart.** A worker reads the Reflector price every minute and sends only on a fresh price.
 - **The sender stays in control.** The money waits in our own Soroban escrow, and the sender can take it back with their own signature, without our server.
-- **A receipt the family can trust.** Every payout has a shareable receipt with the rate that was reached, why it was sent, and a link to the payout on Stellar.
-- **Checked by tests.** 36 server tests and 12 contract tests run on every push.
+- **A receipt the family can trust.** Every payout has a shareable receipt with the rate that was reached, why it was sent, and each step it took (escrow, Fystack, Gaian) with its time and Stellar transaction.
+- **Checked by tests.** 39 server tests and 12 contract tests run on every push.
 
 | | |
 |---|---|

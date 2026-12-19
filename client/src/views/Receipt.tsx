@@ -124,20 +124,9 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
             </Row>
           )}
           {r.month && <Row label="Plan">{t('Month {m}', { m: r.month })}</Row>}
-          <Row label="Settled">
-            {t('{amount} on Stellar testnet', { amount: `${formatAmount(Number(r.payout.amount), 2)} ${r.payout.asset}` })}
-          </Row>
-          <Row label="Paid through">{t(RAIL[r.payout.provider])}</Row>
-          {r.payout.explorerUrl && (
-            <Row label="Transaction">
-              <a href={r.payout.explorerUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
-                <span className="font-mono text-[12px]">{r.payout.txHash?.slice(0, 10)}…</span>
-                <Icon name="external" className="size-3.5" />
-              </a>
-            </Row>
-          )}
-          {r.local && <LocalRows local={r.local} pair={r.pair} />}
         </dl>
+
+        <MoneyPath r={r} />
 
         <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line px-6 py-4">
           {'share' in navigator && (
@@ -167,27 +156,114 @@ function ReceiptCard({ r, url, onOpenApp }: { r: PublicReceipt; url: string; onO
   );
 }
 
-function LocalRows({ local: l, pair }: { local: LocalPayout; pair: Pair }) {
-  const done = l.status === 'COMPLETED';
+function clock(iso: string) {
+  return new Date(iso).toLocaleTimeString(getLang() === 'fil' ? 'fil-PH' : getLang(), { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+}
+
+function took(from?: string, to?: string) {
+  if (!from || !to) return undefined;
+  const s = Math.round((Date.parse(to) - Date.parse(from)) / 1000);
+  if (!(s >= 0)) return undefined;
+  return s < 90 ? t('{n} seconds', { n: s }) : t('{n} minutes', { n: Math.round(s / 60) });
+}
+
+// Every step the money took after the rate was reached, each one a Stellar transaction anyone can open.
+function MoneyPath({ r }: { r: PublicReceipt }) {
+  const l = r.local;
+  const done = !l || l.status === 'COMPLETED';
+  const total = done ? took(r.triggeredAt, l ? l.doneAt : r.executedAt) : undefined;
+  const fystack = r.payout.provider === 'fystack';
   return (
-    <>
-      <Row label="Local payout">
-        {done ? (
-          <span className="text-positive">{t('Completed (Gaian sandbox)')}</span>
-        ) : l.status === 'FAILED' ? (
-          <span className="text-warn">{t('Simulated')}</span>
-        ) : (
-          <span className="text-muted">{t('On its way')}</span>
+    <section className="border-t border-line px-6 py-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-[14px] font-semibold tracking-tight">{t('How the money moved')}</h2>
+        {total && <p className="text-[12px] text-positive">{t('Done {time} after the rate was reached', { time: total })}</p>}
+      </div>
+      <ol className="mt-4">
+        <Step at={r.triggeredAt} title={r.demo ? 'Sent with the demo button' : WHY[r.triggerReason]}>
+          {r.pair} {formatRate(r.pair, r.executedRate)}
+        </Step>
+        {r.release && (
+          <Step at={r.release.at} title="Escrow released" link={r.release}>
+            {t(fystack ? 'Our escrow contract handed the deposit to Fystack.' : 'Our escrow contract handed the deposit to the payout wallet.')}
+          </Step>
         )}
-      </Row>
-      {done && l.rate && <Row label="Gaian's rate">{PAIR_BY_ID[pair].prefix}{formatRate(pair, l.rate)}</Row>}
-      {done && l.feeUsd !== undefined && <Row label="Gaian's fee, covered by us">${formatAmount(l.feeUsd)}</Row>}
-      {done && l.orderId && (
-        <Row label="Gaian order">
-          <span className="font-mono text-[12px]">{l.orderId.slice(0, 8)}</span>
-        </Row>
+        <Step at={r.executedAt} title={fystack ? 'Fystack sent the payout' : 'Payout sent'} link={r.payout} last={!l}>
+          {t('{amount} on Stellar testnet', { amount: `${formatAmount(Number(r.payout.amount), 2)} ${r.payout.asset}` })} · {t(RAIL[r.payout.provider])}
+        </Step>
+        {l && <GaianStep local={l} pair={r.pair} />}
+      </ol>
+    </section>
+  );
+}
+
+function GaianStep({ local: l, pair }: { local: LocalPayout; pair: Pair }) {
+  const info = PAIR_BY_ID[pair];
+  const done = l.status === 'COMPLETED';
+  const title = done ? 'Gaian paid the family' : l.status === 'FAILED' ? 'Local payout simulated' : 'Gaian is paying the family';
+  const extra = done
+    ? [
+        l.rate ? `${t("Gaian's rate")} ${info.prefix}${formatRate(pair, l.rate)}` : '',
+        l.feeUsd !== undefined ? `${t("Gaian's fee, covered by us")} $${formatAmount(l.feeUsd)}` : '',
+        l.orderId ? `${t('Gaian order')} ${l.orderId.slice(0, 8)}` : '',
+      ].filter(Boolean)
+    : [];
+  return (
+    <Step
+      at={done ? l.doneAt : undefined}
+      title={title}
+      link={l.explorerUrl && l.txHash ? { explorerUrl: l.explorerUrl, txHash: l.txHash } : undefined}
+      last
+      pending={!done}
+    >
+      {done && l.amount !== undefined && (
+        <>
+          {info.prefix}
+          {formatAmount(l.amount)} {t('in their own currency (Gaian sandbox)')}
+        </>
       )}
-    </>
+      {extra.length > 0 && <span className="mt-0.5 block">{extra.join(' · ')}</span>}
+      {!done && l.status !== 'FAILED' && t('On its way')}
+    </Step>
+  );
+}
+
+function Step({
+  at,
+  title,
+  link,
+  last,
+  pending,
+  children,
+}: {
+  at?: string;
+  title: string;
+  link?: { explorerUrl?: string; txHash?: string };
+  last?: boolean;
+  pending?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="relative flex gap-3 pb-4 last:pb-0">
+      {!last && <span aria-hidden className="absolute top-4 bottom-0 left-[5px] w-px bg-line-strong" />}
+      <span
+        aria-hidden
+        className={`relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 ${pending ? 'border-line-strong bg-surface' : 'border-positive bg-positive'}`}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[14px] font-medium">{t(title)}</p>
+          {at && <p className="num shrink-0 text-[12px] text-faint">{clock(at)}</p>}
+        </div>
+        {children && <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{children}</p>}
+        {link?.explorerUrl && (
+          <a href={link.explorerUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[12px] text-accent hover:underline">
+            <span className="font-mono">{link.txHash?.slice(0, 10)}…</span>
+            <Icon name="external" className="size-3.5" />
+          </a>
+        )}
+      </div>
+    </li>
   );
 }
 

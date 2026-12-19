@@ -28,6 +28,7 @@ export interface LocalPayout {
   orderId?: string;
   txHash?: string;
   explorerUrl?: string;
+  doneAt?: string;
   error?: string;
   // sent under the demo's shared test user
   sharedId?: boolean;

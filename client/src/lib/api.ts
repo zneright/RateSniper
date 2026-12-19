@@ -189,7 +189,10 @@ export interface PublicReceipt {
   funded: boolean;
   month?: number;
   createdAt: string;
+  triggeredAt?: string;
   executedAt?: string;
+  // the escrow contract handing the deposit to Fystack
+  release?: { txHash: string; explorerUrl: string; at: string };
   // first name only
   sender?: string;
   recipient: { kind: 'stellar' | 'bank'; label: string; name?: string };

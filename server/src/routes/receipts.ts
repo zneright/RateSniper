@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { explorerTx } from '../services/payout.js';
 import { maskAccount } from '../services/qr.js';
 import { firstName } from '../services/profile.js';
 import { getSnipe } from '../store.js';
@@ -19,7 +20,14 @@ function maskRecipient(s: Snipe) {
 function localPart(s: Snipe) {
   const l = s.local;
   if (!l) return s.recipient.kind === 'bank' && s.recipient.qr ? { status: 'PAYING' as const } : undefined;
-  return { status: l.status, amount: l.amount, rate: l.rate, feeUsd: l.feeUsd, usdc: l.usdc, orderId: l.orderId, txHash: l.txHash, explorerUrl: l.explorerUrl };
+  return { status: l.status, amount: l.amount, rate: l.rate, feeUsd: l.feeUsd, usdc: l.usdc, orderId: l.orderId, txHash: l.txHash, explorerUrl: l.explorerUrl, doneAt: l.doneAt };
+}
+
+// the escrow contract handing the deposit to Fystack. It's the operator's call, so it shows no sender
+function releasePart(s: Snipe) {
+  const sent = s.deposit?.escrow?.sent;
+  if (sent?.kind !== 'release') return undefined;
+  return { txHash: sent.hash, explorerUrl: explorerTx(sent.hash), at: sent.at };
 }
 
 export function publicReceipt(s: Snipe) {
@@ -36,7 +44,9 @@ export function publicReceipt(s: Snipe) {
     funded: Boolean(s.deposit?.txHash),
     month: s.month,
     createdAt: s.createdAt,
+    triggeredAt: s.triggeredAt,
     executedAt: s.executedAt ?? s.triggeredAt,
+    release: releasePart(s),
     recipient: maskRecipient(s),
     payout: { asset: p.asset, amount: p.amount, provider: p.provider, txHash: p.txHash, explorerUrl: p.explorerUrl },
     local: localPart(s),

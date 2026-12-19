@@ -1,0 +1,18 @@
+name: keep-awake
+
+# Render's free plan sleeps after 15 idle minutes. This opens the API every 10 minutes
+# so the live demo answers at once. Remove this file when you no longer need it.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the API health check
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 -o /dev/null -w '%{http_code} in %{time_total}s\n' https://ratesniper-api.onrender.com/api/health
