@@ -28,6 +28,7 @@ The contract has no admin. Nobody can change its payout wallet, its operator or 
 
 - **Sign-in proves you own the wallet.** You sign a SEP-10 style challenge (nothing is submitted), and the server checks the signature against the account's signers on Horizon.
 - **A passkey confirms every deposit**, and the answer works once, for that one snipe. Changing who gets paid needs the passkey too, or a new wallet signature if no passkey is set up yet.
+- **QR pictures never leave your device.** The code is read from the picture in your browser, and only its text is sent, by a signed-in user, up to 512 characters. The server refuses it unless its checksum is right, it's from the country you picked, it has no fixed amount and isn't single-use. You then see the name and bank it pays before you deposit.
 - **Recipients are encrypted at rest** with AES-256-GCM, tied to their snipe, so one row's recipient can't be moved to another.
 - **Rate limits** on sign-in, writes, passkeys, ID checks, Telegram and the demo buttons. Basic security headers on every response.
 - **Secrets stay in `.env`**, which is never committed. `.env.example` lists every setting without values.
